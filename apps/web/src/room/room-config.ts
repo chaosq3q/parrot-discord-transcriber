@@ -2,15 +2,15 @@ import type { Segment, Translation } from "../types";
 import type { TranslationKey } from "../i18n";
 
 export const ROOM_LANGUAGES = [
-  ["zh-HK", "粵語"],
-  ["zh-TW", "繁體中文"],
-  ["zh-CN", "簡體中文"],
+  ["zh-HK", "Cantonese"],
+  ["zh-TW", "Traditional Chinese"],
+  ["zh-CN", "Simplified Chinese"],
   ["en", "English"],
-  ["ja", "日本語"],
-  ["ko", "한국어"],
-  ["fr", "Français"],
-  ["de", "Deutsch"],
-  ["es", "Español"],
+  ["ja", "Japanese"],
+  ["ko", "Korean"],
+  ["fr", "French"],
+  ["de", "German"],
+  ["es", "Spanish"],
 ] as const;
 
 const SPEAKER_COLORS = ["coral", "lime", "sky", "amber", "violet"] as const;

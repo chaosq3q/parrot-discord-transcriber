@@ -1,18 +1,17 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 
-export type UiLocale = "zh-HK" | "en";
-
-const STORAGE_KEY = "parrot.ui-locale";
+export type UiLocale = "en";
 
 const english = {
-  "字幕房": "Captions", "大字模式": "Focus", "控制台": "Dashboard", "錄音軌": "Recordings", "歷史": "History", "私隱": "Privacy",
+  "字幕房": "Caption room", "大字模式": "Focus view", "控制台": "Dashboard", "錄音軌": "Recording studio", "歷史": "Session history", "私隱": "Privacy",
   "正在接通 Parrot…": "Connecting to Parrot…", "Parrot 主頁": "Parrot home", "本機運作": "Running locally", "登出": "Sign out",
   "登入失敗": "Sign-in failed", "進入 Parrot": "Enter Parrot", "使用由管理員提供的本機存取碼。": "Use the local access code provided by your administrator.",
   "觀看者": "Viewer", "管理員": "Administrator", "存取碼": "Access code", "連線": "Connect",
   "Discord 語音，轉成屬於每個人的即時字幕。所有模型和資料都留在你的電腦。": "Discord voice, transformed into live captions for every person. Models and data stay on your computer.",
   "LOCAL VOICE INTELLIGENCE": "LOCAL VOICE INTELLIGENCE", "RAW AUDIO NEVER STORED": "RAW AUDIO NEVER STORED", "01 / ACCESS": "01 / ACCESS",
   "語言": "Language", "繁體中文": "Traditional Chinese", "簡體中文": "Simplified Chinese", "粵語": "Cantonese", "English": "English", "日本語": "Japanese", "한국어": "Korean", "Français": "French", "Deutsch": "German", "Español": "Spanish",
-  "正在準備大字模式…": "Preparing focus mode…", "即時大字模式": "Live focus mode", "位 speaker": " speakers", "{count} 位 speaker": "{count} speakers", "顯示 {visible} / 6": "Showing {visible} / 6", "其餘 {count} 位會喺活躍時自動顯示": "The other {count} appear automatically when active", "全螢幕": "Full screen", "講緊嘢": "Speaking", "轉錄中": "Transcribing", "等候": "Waiting", "等待呢位 speaker 開始講嘢…": "Waiting for this speaker to start…", "翻譯自動重試中…": "Retrying translation…", "準備翻譯…": "Preparing translation…", "等待 Discord speaker": "Waiting for Discord speakers", "連接語音頻道後，每位成員會有自己一個大字 box。": "After connecting to a voice channel, every member gets their own large caption panel.",
+  "Cantonese": "Cantonese", "Traditional Chinese": "Traditional Chinese", "Simplified Chinese": "Simplified Chinese", "Japanese": "Japanese", "Korean": "Korean", "French": "French", "German": "German", "Spanish": "Spanish",
+  "正在準備大字模式…": "Preparing focus view…", "即時大字模式": "Live focus view", "位 speaker": " speakers", "{count} 位 speaker": "{count} speakers", "顯示 {visible} / 6": "Showing {visible} / 6", "其餘 {count} 位會喺活躍時自動顯示": "Hidden speakers appear automatically when active · {count} remaining", "全螢幕": "Full screen", "講緊嘢": "Speaking", "轉錄中": "Transcribing", "等候": "Waiting", "等待呢位 speaker 開始講嘢…": "Waiting for this speaker to start…", "翻譯自動重試中…": "Retrying translation…", "準備翻譯…": "Preparing translation…", "等待 Discord speaker": "Waiting for Discord speakers", "連接語音頻道後，每位成員會有自己一個大字 box。": "After connecting to a voice channel, every member gets their own large caption panel.",
   "字幕房載入失敗，正在等待重新連線。": "Captions could not load. Waiting to reconnect.", "字幕已停止，Bot 已離開語音頻道；記錄已保存到 History。": "Captions stopped. The bot left the voice channel and the record was saved to History.", "Bot 已重新加入語音頻道，字幕開始。": "The bot rejoined the voice channel. Captions have started.", "頻道控制失敗": "Channel control failed", "正在載入字幕房…": "Loading captions…", "錄音保存已啟動：由而家開始嘅語音會保存到今次歷史。": "Recording is on. Voice from now on will be saved with this session.", "未能開始保存錄音": "Could not start recording",
   "即時連線": "Live connection", "等待連線": "Waiting for connection", "原文": "Original", "翻譯": "Translation", "即時字幕": "Live captions", "自動捲動": "Auto-scroll",
   "未開始字幕": "Captions have not started", "請先到控制台連接 Discord 語音頻道": "Connect a Discord voice channel from Dashboard first", "目標翻譯語言": "Target translation language", "關閉普通話拼音": "Hide Mandarin pinyin", "為每個中文字顯示普通話拼音": "Show Mandarin pinyin for Chinese text", "拼音": "Pinyin", "顯示設定": "Display settings", "錄音保存已啟動": "Recording is enabled", "由而家開始保存所有錄音": "Save all audio from now on", "錄音中": "Recording", "開始錄音": "Start recording", "停止字幕並保存": "Stop and save captions", "重新開始字幕": "Restart captions", "停止": "Stop", "開始": "Start",
@@ -48,24 +47,15 @@ function interpolate(text: string, values?: Record<string, string | number>) {
 }
 
 type Translate = (key: TranslationKey, values?: Record<string, string | number>) => string;
-type I18nValue = { locale: UiLocale; setLocale: (locale: UiLocale) => void; t: Translate };
+type I18nValue = { locale: UiLocale; t: Translate };
 const I18nContext = createContext<I18nValue | null>(null);
 
-function initialLocale(): UiLocale {
-  const stored = localStorage.getItem(STORAGE_KEY);
-  if (stored === "zh-HK" || stored === "en") return stored;
-  return navigator.language.toLowerCase().startsWith("en") ? "en" : "zh-HK";
-}
-
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocaleState] = useState<UiLocale>(initialLocale);
-  const setLocale = (next: UiLocale) => { localStorage.setItem(STORAGE_KEY, next); setLocaleState(next); };
-  useEffect(() => { document.documentElement.lang = locale === "en" ? "en" : "zh-HK"; }, [locale]);
-  const value = useMemo<I18nValue>(() => ({
-    locale,
-    setLocale,
-    t: (key, values) => interpolate(locale === "en" ? english[key] : key, values),
-  }), [locale]);
+  document.documentElement.lang = "en";
+  const value: I18nValue = {
+    locale: "en",
+    t: (key, values) => interpolate(english[key], values),
+  };
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
 
@@ -73,14 +63,6 @@ export function useI18n() {
   const context = useContext(I18nContext);
   if (!context) throw new Error("useI18n must be used within I18nProvider");
   return context;
-}
-
-export function UiLanguageSwitch({ compact = false }: { compact?: boolean }) {
-  const { locale, setLocale, t } = useI18n();
-  return <div className={`ui-language-switch${compact ? " compact" : ""}`} aria-label={t("語言")}>
-    <button type="button" className={locale === "zh-HK" ? "active" : ""} onClick={() => setLocale("zh-HK")}>中</button>
-    <button type="button" className={locale === "en" ? "active" : ""} onClick={() => setLocale("en")}>EN</button>
-  </div>;
 }
 
 const apiErrorKeys: Record<string, TranslationKey> = {

@@ -9,7 +9,7 @@ import { Privacy } from "./pages/Privacy";
 import { Recordings } from "./pages/Recordings";
 import { Room } from "./pages/Room";
 import type { Role } from "./types";
-import { UiLanguageSwitch, useI18n } from "./i18n";
+import { useI18n } from "./i18n";
 
 const nav = [
   { path: "/room", label: "字幕房", icon: AudioLines }, { path: "/focus", label: "大字模式", icon: Expand },
@@ -55,7 +55,7 @@ export default function App() {
       <aside className="rail">
         <button className="brand" onClick={() => navigate("/room")} aria-label={t("Parrot 主頁")}>
           <span className="brand-mark"><Radio size={21} /></span>
-          <span><b>Echo</b>Lingo</span>
+          <span><b>Parrot</b></span>
         </button>
         <nav>
           {nav.map(({ path: itemPath, label, icon: Icon }) => (
@@ -69,7 +69,6 @@ export default function App() {
           ))}
         </nav>
         <div className="rail-foot">
-          <UiLanguageSwitch compact />
           <span className="local-badge"><i /> {t("本機運作")}</span>
           <button
             onClick={() => api("/api/auth/logout", { method: "POST" }).then(() => setRole(null))}
@@ -78,9 +77,6 @@ export default function App() {
           </button>
         </div>
       </aside>
-      <div className="mobile-locale-switch">
-        <UiLanguageSwitch compact />
-      </div>
       <main>{page}</main>
     </div>
   );

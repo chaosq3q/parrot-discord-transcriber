@@ -40,7 +40,6 @@ function dashboardWithSpeakers(count: number): DashboardData {
 
 describe("Focus", () => {
   beforeEach(() => {
-    localStorage.setItem("parrot.ui-locale", "zh-HK");
     vi.mocked(getSessions).mockResolvedValue([]);
     vi.mocked(getPreferences).mockResolvedValue(preferences);
   });
@@ -54,10 +53,10 @@ describe("Focus", () => {
     );
 
     expect(container.querySelector(".focus-grid")).toHaveClass("count-6");
-    expect(screen.getByText("7 位 speaker")).toBeInTheDocument();
-    expect(screen.getByText("顯示 6 / 6")).toBeInTheDocument();
+    expect(screen.getByText("7 speakers")).toBeInTheDocument();
+    expect(screen.getByText("Showing 6 / 6")).toBeInTheDocument();
     expect(
-      screen.getByText("其餘 1 位會喺活躍時自動顯示"),
+      screen.getByText("Hidden speakers appear automatically when active · 1 remaining"),
     ).toBeInTheDocument();
     expect(screen.queryByText("Speaker 7")).not.toBeInTheDocument();
   });
