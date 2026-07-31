@@ -41,6 +41,43 @@ must not be exposed directly to the public internet.
 > **Important:** You must invite your bot to a Discord server before Parrot can see or join
 > its voice channels. Parrot does not request the Discord Administrator permission.
 
+## Product tour
+
+The screenshots below use fictional names, avatars, conversations, recordings, and metrics.
+No real Discord account or private conversation is included in this repository.
+
+### Live caption room
+
+Follow each Discord speaker in a WhatsApp-style room with live transcription, translation,
+speaker status, and replayable audio segments.
+
+![Parrot live caption room](docs/screenshots/caption-room.jpg)
+
+### Control dashboard
+
+Connect your bot, choose a voice channel, select Whisper and translation providers, and
+monitor the active session from one screen.
+
+![Parrot control dashboard](docs/screenshots/dashboard.jpg)
+
+### Six-speaker focus view
+
+Display up to six active speakers in a 16:9 layout designed for a dedicated monitor or stream.
+
+![Parrot six-speaker focus view](docs/screenshots/focus-view.jpg)
+
+### Multitrack recording studio
+
+Preview individual speaker tracks, move through the recording timeline, and export the session.
+
+![Parrot multitrack recording studio](docs/screenshots/recording-studio.jpg)
+
+### Searchable session history
+
+Review active and completed sessions, replay recordings, and export TXT, SRT, CSV, or JSON.
+
+![Parrot session history](docs/screenshots/session-history.jpg)
+
 ## English
 
 ### What is included
@@ -55,7 +92,7 @@ must not be exposed directly to the public internet.
 - Optional segmented recordings, per-track preview/download, complete mixed WAV download.
 - JSON, CSV, SRT, and TXT transcript exports with wall-clock or recording-duration timestamps.
 - SQLite WAL persistence, WebSocket live updates, structured logs, and resource metrics.
-- Traditional Chinese and English UI. The display language never changes transcript content.
+- English-only UI for a consistent public release. Transcript and translation content keep their original languages.
 
 ### Current product scope
 
@@ -326,7 +363,8 @@ pnpm build
 .\scripts\check_release.ps1
 ```
 
-GitHub Actions runs Python lint, backend tests, frontend tests, and the production build.
+These checks run locally only when you start them manually; this repository does not use
+GitHub Actions or deploy Parrot to the public internet.
 Runtime data, secrets, local models, recordings, databases, reports, agent notes, and all
 Markdown files except this README are excluded from release.
 
@@ -414,7 +452,7 @@ Whisper 開關亦可直接在控制台保存，不需要手動修改環境變數
 - `.env`、模型、資料庫、字幕、錄音、日誌及內部 agent 文件已由 `.gitignore` 排除。
 
 完整硬件要求、Provider 設定、路徑、環境變數、故障排查及開發指令請參閱上面的
-[English guide](#english)；所有介面功能均可在左下角切換繁體中文或 English。
+[English guide](#english)；公開版本的操作介面統一使用 English，字幕及翻譯內容不受介面語言影響。
 
 ## Licence
 

@@ -2,7 +2,7 @@ import { FormEvent, useState } from "react";
 import { ArrowRight, Radio, Shield } from "lucide-react";
 import { api } from "../api";
 import type { Role } from "../types";
-import { localizedError, UiLanguageSwitch, useI18n } from "../i18n";
+import { localizedError, useI18n } from "../i18n";
 
 export function Login({ onLogin }: { onLogin: (role: Role) => void }) {
   const { t } = useI18n();
@@ -28,7 +28,6 @@ export function Login({ onLogin }: { onLogin: (role: Role) => void }) {
     <div className="login-page">
       <div className="signal-field" aria-hidden="true"><i /><i /><i /><i /></div>
       <section className="login-copy">
-        <UiLanguageSwitch />
         <span className="eyebrow"><Radio size={14} /> {t("本機語音智能")}</span>
         <p>{t("Discord 語音，轉成屬於每個人的即時字幕。所有模型和資料都留在你的電腦。")}</p>
         <div className="privacy-stamp"><Shield size={18} /> {t("只在啟用時保存原始錄音")}</div>
