@@ -1,0 +1,68 @@
+# Secrets and machine-local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+
+# Agent notes and internal documentation: publish README only
+*.md
+!/README.md
+.agents/
+.codex/
+.playwright-cli/
+**/.playwright-cli/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node / Vite / TypeScript
+node_modules/
+dist/
+*.tsbuildinfo
+apps/web/vite.config.js
+apps/web/vite.config.d.ts
+
+# Parrot runtime data (transcripts, recordings, logs and state)
+data/**
+!data/database/
+!data/database/.gitkeep
+!data/logs/
+!data/logs/.gitkeep
+!data/temporary_audio/
+!data/temporary_audio/.gitkeep
+
+# Generated audits and benchmark output
+reports/**
+!reports/.gitkeep
+
+# Model weights and local caches
+models/
+*.bin
+*.gguf
+*.safetensors
+*.onnx
+
+# Databases, media and logs must never enter the repository
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.wav
+*.webm
+*.log
+
+# Editor / operating-system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
