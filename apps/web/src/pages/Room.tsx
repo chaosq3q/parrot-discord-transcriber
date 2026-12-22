@@ -1,27 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  api,
-  getPreferences,
-  getSegments,
-  getSessions,
-  savePreferences,
-} from "../api";
-import { RoomFooter } from "../room/RoomFooter";
+import { api, getPreferences, getSegments, savePreferences } from "../api";
+import { canTranslate } from "../room/room-config";
+import { JoinChannel } from "../room/JoinChannel";
+import { recordingReceipt, type StoppedSession } from "../room/recording-status";
 import { RoomHeader } from "../room/RoomHeader";
 import { mergeSegment, mergeSegmentSnapshots } from "../room/segment-merge";
 import { TranscriptStream } from "../room/TranscriptStream";
 import { VoicePresenceBar } from "../room/VoicePresenceBar";
-import type {
-  DashboardData,
-  Preferences,
-  Role,
-  Segment,
-  Session,
-  Translation,
-} from "../types";
+import { Focus } from "./Focus";
+import type { DashboardData, Preferences, Role, Segment, Session, Translation } from "../types";
 import { localizedError, useI18n } from "../i18n";
 
-export function Room({ role }: { role: Role }) {
+export function Room({
+  role,
+  focus,
+  navigate,
+}: {
+  role: Role;
+  focus: boolean;
+  navigate: (path: string) => void;
+}) {
   const { t } = useI18n();
   const [session, setSession] = useState<Session | null>(null);
   const [segments, setSegments] = useState<Segment[]>([]);
@@ -31,6 +29,7 @@ export function Room({ role }: { role: Role }) {
   const [visibleSegmentIds, setVisibleSegmentIds] = useState<string[]>([]);
   const [sessionBusy, setSessionBusy] = useState(false);
   const [recordingBusy, setRecordingBusy] = useState(false);
+  const [receipt, setReceipt] = useState<StoppedSession | null>(null);
   const [notice, setNotice] = useState("");
   const [hasOlder, setHasOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -40,36 +39,38 @@ export function Room({ role }: { role: Role }) {
 
   useEffect(() => {
     let disposed = false;
-    Promise.all([
-      getSessions(),
-      getPreferences(),
-      api<DashboardData>("/api/dashboard"),
-    ])
-      .then(async ([sessions, savedPreferences, dashboard]) => {
-        const active =
-          sessions.find((item) => item.status === "active") || sessions[0] || null;
+    Promise.all([getPreferences(), api<DashboardData>("/api/dashboard")])
+      .then(([prefs, dashboard]) => {
         if (disposed) return;
-        setSession(active);
-        setPreferences(savedPreferences);
+        setPreferences(
+          prefs.show_original || prefs.show_translation ? prefs : { ...prefs, show_original: true },
+        );
         setLive(dashboard);
-        if (active) {
-          const loadedSegments = await getSegments(active.id, { limit: 160 });
-          if (!disposed) {
-            setSegments(loadedSegments);
-            setHasOlder(loadedSegments.length === 160);
-          }
-        }
+        setSession(dashboard.active_session);
       })
-      .catch(() => {
-        if (!disposed) setNotice(t("字幕房載入失敗，正在等待重新連線。"));
-      });
+      .catch(() => setNotice("Could not load captions. Reload to try again."));
     return () => {
       disposed = true;
     };
-  }, [t]);
+  }, []);
 
   useEffect(() => {
-    if (!session) return;
+    if (!session) {
+      // A viewer waiting in the room should follow the next session automatically.
+      let disposed = false;
+      const timer = window.setInterval(async () => {
+        const dashboard = await api<DashboardData>("/api/dashboard");
+        if (!disposed) {
+          setLive(dashboard);
+          if (dashboard.active_session) setReceipt(null);
+          setSession(dashboard.active_session);
+        }
+      }, 3000);
+      return () => {
+        disposed = true;
+        window.clearInterval(timer);
+      };
+    }
     const sessionId = session.id;
     const protocol = location.protocol === "https:" ? "wss" : "ws";
     let socket: WebSocket | null = null;
@@ -78,21 +79,28 @@ export function Room({ role }: { role: Role }) {
 
     function connect() {
       if (disposed) return;
-      socket = new WebSocket(
-        `${protocol}://${location.host}/api/ws?after=${lastEventSequence.current}`,
-      );
+      socket = new WebSocket(`${protocol}://${location.host}/api/ws?after=${lastEventSequence.current}`);
       socket.onopen = () => {
         setConnected(true);
         getSegments(sessionId, { limit: 160 })
-          .then((snapshot) =>
-            setSegments((current) => mergeSegmentSnapshots(current, snapshot)),
-          )
+          .then((snapshot) => {
+            if (disposed) return;
+            setSegments((current) => mergeSegmentSnapshots(current, snapshot));
+            setHasOlder(snapshot.length === 160);
+          })
           .catch(() => undefined);
-        api<DashboardData>("/api/dashboard").then(setLive).catch(() => undefined);
+        api<DashboardData>("/api/dashboard")
+          .then((dashboard) => {
+            if (disposed) return;
+            setLive(dashboard);
+            if (dashboard.active_session?.id !== sessionId) changeSession(dashboard.active_session);
+          })
+          .catch(() => undefined);
       };
       socket.onclose = () => {
+        if (disposed) return;
         setConnected(false);
-        if (!disposed) retryTimer = window.setTimeout(connect, 1500);
+        retryTimer = window.setTimeout(connect, 1500);
       };
       socket.onerror = () => socket?.close();
       socket.onmessage = (message) => {
@@ -103,29 +111,23 @@ export function Room({ role }: { role: Role }) {
           if (seenEventIds.current.size > 1_000) seenEventIds.current.clear();
         }
         if (typeof envelope.sequence === "number") {
-          lastEventSequence.current = Math.max(
-            lastEventSequence.current,
-            envelope.sequence,
-          );
+          lastEventSequence.current = Math.max(lastEventSequence.current, envelope.sequence);
         }
         if (envelope.event === "system.metrics") {
           setLive(envelope.payload);
+          if (envelope.payload.active_session?.id === sessionId) setSession(envelope.payload.active_session);
           return;
         }
         if (envelope.session_id !== sessionId) return;
-        if (
-          envelope.event === "segment.created" ||
-          envelope.event === "segment.updated"
-        ) {
-          setSegments((current) =>
-            mergeSegmentSnapshots(current, [envelope.payload]),
-          );
+        if (envelope.event === "session.stopped") {
+          changeSession(null);
+          return;
+        }
+        if (envelope.event === "segment.created" || envelope.event === "segment.updated") {
+          setSegments((current) => mergeSegmentSnapshots(current, [envelope.payload]));
         }
         if (envelope.event === "translation.updated") {
-          if (
-            envelope.payload.status === "failed" ||
-            envelope.payload.status === "cancelled"
-          ) {
+          if (envelope.payload.status === "failed" || envelope.payload.status === "cancelled") {
             requestedTranslations.current.delete(
               `${envelope.payload.transcript_segment_id}:` +
                 `${envelope.payload.transcript_revision}:` +
@@ -138,9 +140,7 @@ export function Room({ role }: { role: Role }) {
                 ? {
                     ...segment,
                     translations: [
-                      ...segment.translations.filter(
-                        (translation) => translation.id !== envelope.payload.id,
-                      ),
+                      ...segment.translations.filter((translation) => translation.id !== envelope.payload.id),
                       envelope.payload,
                     ],
                   }
@@ -161,23 +161,13 @@ export function Room({ role }: { role: Role }) {
 
   const handleVisibleSegments = useCallback((ids: string[]) => {
     setVisibleSegmentIds((current) =>
-      current.length === ids.length &&
-      current.every((item, index) => item === ids[index])
-        ? current
-        : ids,
+      current.length === ids.length && current.every((item, index) => item === ids[index]) ? current : ids,
     );
   }, []);
 
   const translationCandidates = useMemo(() => {
     const visibleIds = new Set(visibleSegmentIds);
-    return segments.filter(
-      (segment) =>
-        visibleIds.has(segment.id) &&
-        new Date(segment.audio_ended_at).getTime() -
-          new Date(segment.audio_started_at).getTime() >=
-          1_000 &&
-        segment.status === "final",
-    );
+    return segments.filter((segment) => visibleIds.has(segment.id) && canTranslate(segment));
   }, [segments, visibleSegmentIds]);
   const translationCandidateSignature = useMemo(
     () =>
@@ -229,14 +219,10 @@ export function Room({ role }: { role: Role }) {
       disposed = true;
       window.clearTimeout(timer);
     };
-  }, [
-    preferences?.show_translation,
-    preferences?.target_language,
-    translationCandidateSignature,
-  ]);
+  }, [preferences?.show_translation, preferences?.target_language, translationCandidateSignature]);
 
   useEffect(() => {
-    if (!preferences?.target_language) return;
+    if (!session || !preferences?.target_language) return;
     const timer = window.setTimeout(() => {
       api<{
         cancelled: number;
@@ -270,40 +256,32 @@ export function Room({ role }: { role: Role }) {
         .catch(() => undefined);
     }, 120);
     return () => window.clearTimeout(timer);
-  }, [
-    preferences?.show_translation,
-    preferences?.target_language,
-    visibleSegmentIds.join("|"),
-  ]);
+  }, [preferences?.show_translation, preferences?.target_language, visibleSegmentIds.join("|"), session?.id]);
 
   async function updatePreferences(patch: Partial<Preferences>) {
     if (!preferences) return;
     const next = { ...preferences, ...patch };
     setPreferences(next);
-    await savePreferences(next);
+    try {
+      await savePreferences(next);
+    } catch {
+      setPreferences(preferences);
+      setNotice("Could not save display settings.");
+    }
   }
 
   async function retryTranslation(translation: Translation) {
     const key = segments
       .filter((segment) => segment.id === translation.transcript_segment_id)
-      .map(
-        (segment) =>
-          `${segment.id}:${segment.revision}:${translation.target_language}`,
-      )[0];
+      .map((segment) => `${segment.id}:${segment.revision}:${translation.target_language}`)[0];
     if (key) requestedTranslations.current.delete(key);
-    const updated = await api<Translation>(
-      `/api/translations/${translation.id}/retry`,
-      { method: "POST" },
-    );
+    const updated = await api<Translation>(`/api/translations/${translation.id}/retry`, { method: "POST" });
     setSegments((current) =>
       current.map((segment) =>
         segment.id === updated.transcript_segment_id
           ? {
               ...segment,
-              translations: [
-                ...segment.translations.filter((item) => item.id !== updated.id),
-                updated,
-              ],
+              translations: [...segment.translations.filter((item) => item.id !== updated.id), updated],
             }
           : segment,
       ),
@@ -325,35 +303,28 @@ export function Room({ role }: { role: Role }) {
     }
   }
 
-  async function toggleSession() {
-    if (!session || role !== "admin" || sessionBusy) return;
-    setSessionBusy(true);
+  function changeSession(next: Session | null) {
+    setSession(next);
+    if (next) setReceipt(null);
+    setSegments([]);
+    setVisibleSegmentIds([]);
+    setHasOlder(false);
+    setConnected(false);
     setNotice("");
+    requestedTranslations.current.clear();
+  }
+
+  async function stop(save: boolean) {
+    if (!session) return;
+    setSessionBusy(true);
     try {
-      if (session.status === "active" || session.status === "starting") {
-        const stopped = await api<Session>(`/api/sessions/${session.id}/stop`, {
-          method: "POST",
-          body: JSON.stringify({ save_to_history: true }),
-        });
-        setSession(stopped);
-        setNotice(t("字幕已停止，Bot 已離開語音頻道；記錄已保存到 History。"));
-      } else {
-        const started = await api<Session>("/api/sessions", {
-          method: "POST",
-          body: JSON.stringify({
-            guild_id: session.guild_id,
-            guild_name: session.guild_name,
-            voice_channel_id: session.voice_channel_id,
-            voice_channel_name: session.voice_channel_name,
-            recording_enabled: false,
-          }),
-        });
-        setSession(started);
-        setSegments([]);
-        setNotice(t("Bot 已重新加入語音頻道，字幕開始。"));
-      }
-      setLive(await api<DashboardData>("/api/dashboard"));
-      window.setTimeout(() => setNotice(""), 3500);
+      const result = await api<StoppedSession | { status: "discarded" }>(`/api/sessions/${session.id}/stop`, {
+        method: "POST",
+        body: JSON.stringify({ save_to_history: save }),
+      });
+      changeSession(null);
+      if (result.status === "discarded") setNotice("Session discarded");
+      else setReceipt(result);
     } catch (error) {
       setNotice(localizedError(error, t, "頻道控制失敗"));
     } finally {
@@ -361,78 +332,95 @@ export function Room({ role }: { role: Role }) {
     }
   }
 
-  if (!preferences) return <div className="page-state">{t("正在載入字幕房…")}</div>;
-
-  async function startRecording() {
-    if (
-      !session ||
-      role !== "admin" ||
-      recordingBusy ||
-      session.recording_enabled ||
-      !["active", "starting"].includes(session.status)
-    ) {
-      return;
-    }
+  async function toggleRecording() {
+    if (!session) return;
     setRecordingBusy(true);
-    setNotice("");
     try {
-      const updated = await api<Session>(
-        `/api/sessions/${session.id}/recording`,
-        {
+      setSession(
+        await api<Session>(`/api/sessions/${session.id}/recording`, {
           method: "PUT",
-          body: JSON.stringify({ enabled: true }),
-        },
+          body: JSON.stringify({ enabled: !session.recording_enabled }),
+        }),
       );
-      setSession(updated);
-      setNotice(t("錄音保存已啟動：由而家開始嘅語音會保存到今次歷史。"));
-      window.setTimeout(() => setNotice(""), 3500);
-    } catch (error) {
-      setNotice(localizedError(error, t, "未能開始保存錄音"));
+      setNotice("");
+    } catch {
+      setNotice("Could not change recording.");
     } finally {
       setRecordingBusy(false);
     }
   }
 
+  if (!preferences || !live) return <div className="page-state">{notice || t("正在載入字幕房…")}</div>;
+
+  const summary = receipt && recordingReceipt(receipt);
   const visibleSegments = segments.filter(
     (segment) =>
       (preferences.show_provisional || segment.status !== "provisional") &&
-      (!preferences.speaker_filter.length ||
-        preferences.speaker_filter.includes(segment.speaker_id)),
+      (!preferences.speaker_filter.length || preferences.speaker_filter.includes(segment.speaker_id)),
   );
   const humanMembers = (live?.voice_members || []).filter((member) => !member.bot);
 
   return (
-    <div className="room-page whatsapp-room">
+    <div className="room-page">
       <RoomHeader
         session={session}
+        live={live}
         connected={connected}
-        memberCount={humanMembers.length}
-        messageCount={visibleSegments.length}
+        focus={focus}
+        navigate={navigate}
         preferences={preferences}
         onPreferencesChange={updatePreferences}
         role={role}
         busy={sessionBusy}
-        onSessionToggle={toggleSession}
+        onStop={stop}
         recordingBusy={recordingBusy}
-        onStartRecording={startRecording}
+        onToggleRecording={toggleRecording}
       />
-      <VoicePresenceBar members={humanMembers} live={live} />
-      <TranscriptStream
-        segments={visibleSegments}
-        preferences={preferences}
-        live={live}
-        notice={notice}
-        onRetryTranslation={retryTranslation}
-        onVisibleSegmentIdsChange={handleVisibleSegments}
-        hasOlder={hasOlder}
-        loadingOlder={loadingOlder}
-        onLoadOlder={loadOlderSegments}
-      />
-      <RoomFooter
-        connected={connected}
-        preferences={preferences}
-        onPreferencesChange={updatePreferences}
-      />
+      {!session && receipt && summary && (
+        <div
+          className={"room-feedback save-receipt" + (summary.warning ? " warning" : "")}
+          role={summary.warning ? "alert" : "status"}
+        >
+          <strong>{summary.text}</strong>
+          {receipt.recording_count || receipt.recording_status?.backup_bytes ? (
+            <a href={"/recordings?session=" + encodeURIComponent(receipt.id)}>View audio</a>
+          ) : (
+            <a href={"/history?session=" + encodeURIComponent(receipt.id)}>View history</a>
+          )}
+          <button aria-label="Dismiss" onClick={() => setReceipt(null)}>
+            ×
+          </button>
+        </div>
+      )}
+      {notice && (
+        <button className="room-feedback" role="status" onClick={() => setNotice("")}>
+          {notice} ×
+        </button>
+      )}
+      {!session ? (
+        <JoinChannel role={role} live={live} onStart={changeSession} />
+      ) : focus ? (
+        <Focus
+          segments={visibleSegments}
+          live={live}
+          preferences={preferences}
+          onVisibleSegmentIdsChange={handleVisibleSegments}
+        />
+      ) : (
+        <>
+          {!!humanMembers.length && <VoicePresenceBar members={humanMembers} live={live} />}
+          <TranscriptStream
+            segments={visibleSegments}
+            preferences={preferences}
+            live={live}
+            onRetryTranslation={retryTranslation}
+            onVisibleSegmentIdsChange={handleVisibleSegments}
+            hasOlder={hasOlder}
+            loadingOlder={loadingOlder}
+            onLoadOlder={loadOlderSegments}
+          />
+        </>
+      )}
     </div>
   );
 }

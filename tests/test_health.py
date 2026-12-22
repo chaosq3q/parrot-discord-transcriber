@@ -14,7 +14,13 @@ def test_liveness_endpoint():
         assert response.json() == {"status": "live"}
 
 
-def test_login_dashboard_and_production_frontend():
+def test_login_dashboard_and_production_frontend(monkeypatch, tmp_path):
+    # Dashboard availability must not depend on locally downloaded model weights.
+    model_path = tmp_path / "cantonese-model"
+    model_path.mkdir()
+    for filename in ("config.json", "model.bin", "tokenizer.json"):
+        (model_path / filename).write_bytes(b"test")
+    monkeypatch.setattr(settings, "whisper_cantonese_model_path", model_path)
     with TestClient(app) as client:
         login = client.post(
             "/api/auth/login",

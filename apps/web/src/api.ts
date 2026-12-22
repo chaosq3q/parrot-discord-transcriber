@@ -8,7 +8,10 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   });
   if (!response.ok) {
     const body = await response.json().catch(() => ({ detail: response.statusText }));
-    throw new Error(body.detail || "Request failed");
+    const detail = Array.isArray(body.detail)
+      ? body.detail.map((item: { msg: string }) => item.msg).join("; ")
+      : body.detail;
+    throw new Error(detail || "Request failed");
   }
   if (response.status === 204) return undefined as T;
   return response.json();

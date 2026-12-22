@@ -3,6 +3,10 @@ import { createContext, useContext, type ReactNode } from "react";
 export type UiLocale = "en";
 
 const english = {
+  "轉錄可選本機 Whisper 或 OpenAI，翻譯服務可獨立設定。": "Choose local Whisper or OpenAI transcription; translation is configured independently.",
+  "引擎設定已保存，新字幕會使用所選轉錄及翻譯服務。": "Engine settings saved. New captions use the selected transcription and translation providers.",
+  "SQLite、日誌同 Whisper 留喺 Windows 主機；雲端翻譯及手動產生嘅 OpenAI 摘要／待辦事項會將字幕文字傳送到所選服務。": "SQLite and logs stay on this computer. OpenAI speech to text sends audio to OpenAI, even when recording is off. Cloud translation and manually generated summaries or action items send transcript text to the selected service. Choose Whisper for local transcription.",
+  "每次只會啟用一個翻譯服務": "Only one translation provider is active at a time",
   "字幕房": "Caption room", "大字模式": "Focus view", "控制台": "Dashboard", "錄音軌": "Recording studio", "歷史": "Session history", "私隱": "Privacy",
   "正在接通 Parrot…": "Connecting to Parrot…", "Parrot 主頁": "Parrot home", "本機運作": "Running locally", "登出": "Sign out",
   "登入失敗": "Sign-in failed", "進入 Parrot": "Enter Parrot", "使用由管理員提供的本機存取碼。": "Use the local access code provided by your administrator.",
@@ -38,6 +42,10 @@ const english = {
   "平均 {value} ms": "{value} ms average", "{value}% 失敗率": "{value}% failure rate", "{count} 次成功": "{count} successful", "{count} 筆等待寫入": "{count} pending writes",
   "最高完整度基準": "Highest-fidelity baseline", "較快、較低延遲": "Faster, lower latency", "ylpeter 粵語微調 · 本機": "ylpeter Cantonese fine-tune · local",
   "停止目前 Discord session 後才可切換 Whisper 模型": "Stop the active Discord session before changing the Whisper model", "下載模型前請先停止目前 Discord session": "Stop the active Discord session before downloading a model", "請先下載所選 Whisper 模型": "Download the selected Whisper model first", "未知 Whisper 模型": "Unknown Whisper model", "本機粵語 Whisper 模型遺失或不完整": "The local Cantonese Whisper model is missing or incomplete", "請先輸入 Azure Translator API key": "Enter an Azure Translator API key first", "請先輸入 Google Translate API key": "Enter a Google Translate API key first", "LM Studio 已連線，但所選模型未載入": "LM Studio is reachable, but the selected model is not loaded", "無法驗證所選翻譯服務": "Could not verify the selected translation provider", "無法載入所選 Whisper 模型": "Could not load the selected Whisper model", "無法保存本機設定": "Could not save local configuration", "Discord Token 不可包含空格": "Discord token cannot contain spaces", "無法向 Discord 驗證 Token": "Could not verify token with Discord", "Discord 拒絕咗呢個 Bot Token": "Discord rejected this Bot token", "Token 有效，但 Bot 無法連接 Discord": "Token is valid, but the Bot could not connect to Discord", "請先停止目前 session": "Stop the active session first", "Discord 服務未啟用": "Discord service is not enabled", "找不到 Session": "Session not found", "錄音設定只可在 session 進行期間修改": "Recording policy can only change while active", "刪除前請先停止 session": "Stop the session before deleting it", "找不到錄音": "Recording not found", "錄音檔案已遺失": "Recording file is missing", "請等待最終字幕後再編輯": "Wait for the final transcript before editing", "下載錄音前請先停止 session": "Stop the session before downloading its audio", "Session 沒有已保存錄音": "Session has no saved recordings", "找不到 Session 或 speaker": "Session or speaker not found", "下載聲軌前請先停止 session": "Stop the session before downloading a track", "Speaker 沒有已保存錄音": "Speaker has no saved recordings", "音訊短過最短翻譯長度": "Audio is shorter than the minimum translation length", "請等待完整字幕成為 final 後再翻譯": "Wait until the complete transcript segment is final before translating", "找不到翻譯": "Translation not found", "翻譯版本已過期": "Translation revision is stale", "找不到翻譯工作": "Translation job is missing", "找不到 Speaker": "Speaker not found", "操作失敗，請再試一次": "The operation failed. Please try again.",
+  "逐人錄音": "Speaker recordings",
+  "下載人物錄音": "Download speaker recording",
+  "展開全文": "Expand transcript",
+  "收起全文": "Collapse transcript",
 } as const;
 
 export type TranslationKey = keyof typeof english;

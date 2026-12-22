@@ -1,180 +1,216 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  Archive,
-  ChevronDown,
+  ArrowLeft,
+  ChevronRight,
   Download,
   FileAudio,
   FileText,
   MessageSquare,
+  Search,
   Trash2,
-  Volume2,
+  X,
 } from "lucide-react";
 import { api, getSegments, getSessions } from "../api";
 import { SegmentAudioPlayer } from "../room/SegmentAudioPlayer";
 import type { Role, Segment, Session } from "../types";
-import { useI18n } from "../i18n";
+import { SessionAssistant } from "./SessionAssistant";
+import { Recordings } from "./Recordings";
 
 export function History({ role }: { role: Role }) {
-  const { t, locale } = useI18n();
-  const [sessions, setSessions] = useState<Session[]>([]);
-  const [expanded, setExpanded] = useState<string | null>(null);
-  const [segments, setSegments] = useState<Record<string, Segment[]>>({});
-  const [hasOlder, setHasOlder] = useState<Record<string, boolean>>({});
+  const tracks = location.pathname === "/recordings";
+  const [sessions, setSessions] = useState<Session[]>();
+  const [search, setSearch] = useState("");
+  const [tab, setTab] = useState(tracks ? "Tracks" : "Transcript");
+  const [segments, setSegments] = useState<Segment[]>();
+  const [older, setOlder] = useState(false);
+  const [error, setError] = useState("");
+  const download = useRef<HTMLDialogElement>(null);
+  const requested = new URLSearchParams(location.search).get("session");
+  const session = requested
+    ? sessions?.find((item) => item.id === requested)
+    : tracks
+      ? sessions?.find((item) => item.status === "active") ||
+        sessions?.find((item) => item.recording_count) ||
+        sessions?.[0]
+      : undefined;
 
   useEffect(() => {
-    getSessions().then(setSessions);
+    getSessions()
+      .then(setSessions)
+      .catch(() => setError("Could not load history."));
   }, []);
 
-  async function toggleSession(session: Session) {
-    if (expanded === session.id) {
-      setExpanded(null);
-      return;
-    }
-    setExpanded(session.id);
-    if (!segments[session.id]) {
-      const loaded = await getSegments(session.id, { limit: 30 });
-      setSegments((current) => ({ ...current, [session.id]: loaded }));
-      setHasOlder((current) => ({ ...current, [session.id]: loaded.length === 30 }));
-    }
-  }
+  useEffect(() => {
+    if (!session || segments || tab !== "Transcript") return;
+    getSegments(session.id, { limit: 30 })
+      .then((items) => {
+        setSegments(items);
+        setOlder(items.length === 30);
+      })
+      .catch(() => setError("Could not load transcript."));
+  }, [session, tab, segments]);
 
-  async function loadOlder(session: Session) {
-    const current = segments[session.id] || [];
-    if (!current.length) return;
-    const older = await getSegments(session.id, {
-      limit: 30,
-      beforeSequence: current[0].sequence_number,
-    });
-    setSegments((all) => ({
-      ...all,
-      [session.id]: [...older, ...(all[session.id] || [])],
-    }));
-    setHasOlder((all) => ({ ...all, [session.id]: older.length === 30 }));
-  }
-
-  async function removeSession(session: Session) {
-    await api(`/api/sessions/${session.id}`, { method: "DELETE" });
-    setSessions((all) => all.filter((item) => item.id !== session.id));
-    setSegments((current) => {
-      const next = { ...current };
-      delete next[session.id];
-      return next;
-    });
-    if (expanded === session.id) setExpanded(null);
-  }
-
-  return (
-    <div className="content-page">
-      <header className="page-header">
-        <div>
-          <span className="eyebrow">
-            <Archive size={13} /> {t("本機封存")}
-          </span>
-          <h1>{t("字幕歷史")}</h1>
-          <p>{t("字幕及已選擇保存嘅逐段錄音，預設留在這部電腦 30 日。")}</p>
-        </div>
-      </header>
-      <section className="history-list">
-        {sessions.map((session) => (
-          <div className="history-session" key={session.id}>
-            <article>
+  if (!sessions) return <div className="page-state">{error || "Loading…"}</div>;
+  if (!session) {
+    const matches = sessions.filter((item) =>
+      (item.guild_name + " " + item.voice_channel_name).toLowerCase().includes(search.trim().toLowerCase()),
+    );
+    return (
+      <div className="desk-page">
+        <header className="desk-heading">
+          <h1>History</h1>
+          <label className="history-search">
+            <Search size={16} />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="Find a session"
+              placeholder="Server or channel"
+            />
+          </label>
+        </header>
+        <div className="session-list">
+          {matches.map((item) => (
+            <a key={item.id} href={`/history?session=${encodeURIComponent(item.id)}`}>
+              <span className="session-symbol">
+                <MessageSquare size={19} />
+              </span>
+              <span>
+                <strong>{item.voice_channel_name}</strong>
+                <small>{item.guild_name}</small>
+              </span>
+              {item.status !== "stopped" && <b className="session-badge">{item.status}</b>}
+              <span title="Captions">
+                <FileText size={15} /> {item.transcript_count}
+              </span>
+              <span title="Audio clips attached to captions">
+                <FileAudio size={15} /> {item.recording_count} {item.recording_count === 1 ? "clip" : "clips"}
+              </span>
               <time>
-                {new Date(session.started_at).toLocaleDateString(locale, {
-                  month: "short",
-                  day: "numeric",
+                {new Date(item.started_at).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" })}
+              </time>
+              <ChevronRight size={17} />
+            </a>
+          ))}
+          {!matches.length && <p>{sessions.length ? "No matching sessions" : "No sessions yet"}</p>}
+        </div>
+      </div>
+    );
+  }
+
+  const ended = ["stopped", "failed"].includes(session.status);
+  const url = `/api/sessions/${session.id}`;
+  return (
+    <div className="desk-page">
+      <a className="back-link" href="/history">
+        <ArrowLeft size={16} /> History
+      </a>
+      <header className="desk-heading">
+        <div>
+          <h1>{session.voice_channel_name}</h1>
+          <small>
+            {session.guild_name} ·{" "}
+            {new Date(session.started_at).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" })}
+          </small>
+        </div>
+        {role === "admin" && (
+          <>
+            <button className="outline-action" onClick={() => download.current?.showModal()}>
+              <Download size={16} /> Export
+            </button>
+            <dialog className="desk-dialog" ref={download} aria-label="Export session">
+              <form method="dialog">
+                <h2>
+                  Export
+                  <button aria-label="Close export">
+                    <X size={18} />
+                  </button>
+                </h2>
+                <a href={url + "/export?format=srt&timebase=elapsed"}>Subtitles · SRT</a>
+                <a href={url + "/export?format=txt&timebase=local"}>Transcript · TXT · Local time</a>
+                <a href={url + "/export?format=txt&timebase=elapsed"}>Transcript · TXT · Elapsed time</a>
+                <a href={url + "/export?format=csv"}>Transcript · CSV</a>
+                <a href={url + "/export?format=json"}>Transcript · JSON</a>
+                {ended && session.recording_count > 0 && (
+                  <a href={url + "/recording/download"}>Caption clips · Mixed WAV</a>
+                )}
+              </form>
+            </dialog>
+          </>
+        )}
+      </header>
+      <div className="desk-tabs">
+        {["Transcript", "Tracks", ...(role === "admin" ? ["AI tools"] : [])].map((name) => (
+          <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
+            {name}
+          </button>
+        ))}
+        {role === "admin" && ended && (
+          <button
+            className="delete-session"
+            title="Delete session"
+            aria-label="Delete session"
+            onClick={async () => {
+              if (
+                !window.confirm(
+                  `Delete “${session.voice_channel_name}”, its transcript and ${session.recording_count} recordings and all WAV backups? This cannot be undone.`,
+                )
+              )
+                return;
+              try {
+                await api(url, { method: "DELETE" });
+                location.replace("/history");
+              } catch {
+                setError("Could not delete this session.");
+              }
+            }}
+          >
+            <Trash2 size={17} />
+          </button>
+        )}
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {tab === "Transcript" && (
+        <section className="archive-transcript">
+          {older && (
+            <button
+              className="load-older-clips"
+              onClick={async () => {
+                const items = await getSegments(session.id, {
+                  limit: 30,
+                  beforeSequence: segments?.[0].sequence_number,
+                });
+                setSegments([...items, ...segments!]);
+                setOlder(items.length === 30);
+              }}
+            >
+              Load earlier captions
+            </button>
+          )}
+          {segments?.map((segment) => (
+            <div key={segment.id}>
+              <time>
+                {new Date(segment.audio_started_at).toLocaleTimeString([], {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  second: "2-digit",
                 })}
               </time>
-              <div>
-                <h2>{session.voice_channel_name}</h2>
-                <p>
-                  {session.guild_name} · {session.transcript_count} {t("則字幕")} ·{" "}
-                  {session.recording_count} {t("段錄音")}
-                </p>
-              </div>
-              <span className={`session-state ${session.status}`}>
-                {session.status}
-              </span>
-              <div className="row-actions">
-                <button onClick={() => toggleSession(session)}>
-                  <Volume2 size={16} />
-                  {t("查看")}
-                  <ChevronDown
-                    size={13}
-                    className={expanded === session.id ? "rotated" : ""}
-                  />
-                </button>
-                {role === "admin" && (
-                  <>
-                    <a href={`/api/sessions/${session.id}/export?format=srt`}>
-                      <Download size={16} /> SRT
-                    </a>
-                    <a href={`/api/sessions/${session.id}/export?format=txt&timebase=local`}>
-                      <FileText size={16} /> {t("TXT 本機")}
-                    </a>
-                    <a href={`/api/sessions/${session.id}/export?format=txt&timebase=elapsed`}>
-                      <FileText size={16} /> {t("TXT 長度")}
-                    </a>
-                    {session.recording_count > 0 &&
-                      ["stopped", "failed"].includes(session.status) && (
-                        <a
-                          className="complete-audio-download"
-                          href={`/api/sessions/${session.id}/recording/download`}
-                        >
-                          <FileAudio size={16} /> {t("完整錄音")}
-                        </a>
-                      )}
-                    {["stopped", "failed"].includes(session.status) && (
-                      <button onClick={() => removeSession(session)}>
-                        <Trash2 size={16} />
-                      </button>
-                    )}
-                  </>
-                )}
-              </div>
-            </article>
-            {expanded === session.id && (
-              <div className="history-clips">
-                {hasOlder[session.id] && (
-                  <button className="load-older-clips" onClick={() => loadOlder(session)}>
-                    {t("載入更早記錄")}
-                  </button>
-                )}
-                {(segments[session.id] || []).map((segment) => (
-                  <div className="history-clip" key={segment.id}>
-                    <span>
-                      <img
-                        src={segment.speaker.avatar_url || ""}
-                        alt=""
-                        hidden={!segment.speaker.avatar_url}
-                      />
-                      <b>{segment.speaker.display_name}</b>
-                      <time>
-                        {new Date(segment.audio_started_at).toLocaleTimeString(
-                          [],
-                          { hour: "2-digit", minute: "2-digit" },
-                        )}
-                      </time>
-                    </span>
-                    <p>{segment.corrected_text || segment.raw_text}</p>
-                    {segment.recording ? (
-                      <SegmentAudioPlayer recording={segment.recording} />
-                    ) : (
-                      <small>{t("呢一段冇保存錄音")}</small>
-                    )}
-                  </div>
-                ))}
-                {!segments[session.id]?.length && <p>{t("呢個 session 暫時冇字幕。")}</p>}
-              </div>
-            )}
-          </div>
-        ))}
-        {!sessions.length && (
-          <div className="empty-list">
-            <MessageSquare />
-            <p>{t("完成的字幕 session 會出現在這裏。")}</p>
-          </div>
-        )}
-      </section>
+              <strong>{segment.speaker.display_name}</strong>
+              <p>{segment.corrected_text || segment.raw_text}</p>
+              {segment.recording && <SegmentAudioPlayer compact recording={segment.recording} />}
+            </div>
+          ))}
+          {!segments?.length && !error && <p>{segments ? "No captions" : "Loading…"}</p>}
+        </section>
+      )}
+      {tab === "Tracks" && <Recordings role={role} session={session} />}
+      {role === "admin" && (
+        <div hidden={tab !== "AI tools"}>
+          <SessionAssistant sessionId={session.id} />
+        </div>
+      )}
     </div>
   );
 }

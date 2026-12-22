@@ -41,24 +41,10 @@ export function WordStream({
     const incoming = tokenize(text);
     setStream((current) => {
       if (!provisional) {
-        if (!current.committed.length) {
-          return { committed: incoming, pending: [], previous: incoming };
-        }
-        return {
-          committed: [
-            ...current.committed,
-            ...incoming.slice(current.committed.length),
-          ],
-          pending: [],
-          previous: incoming,
-        };
+        return { committed: incoming, pending: [], previous: incoming };
       }
       const stableThrough = commonPrefix(current.previous, incoming);
-      const newlyCommitted =
-        stableThrough > current.committed.length
-          ? incoming.slice(current.committed.length, stableThrough)
-          : [];
-      const committed = [...current.committed, ...newlyCommitted];
+      const committed = incoming.slice(0, stableThrough);
       return {
         committed,
         pending: incoming.slice(committed.length),

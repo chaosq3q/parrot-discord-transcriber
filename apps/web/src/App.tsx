@@ -1,83 +1,97 @@
-import { useEffect, useMemo, useState } from "react";
-import { Activity, Archive, AudioLines, Expand, LogOut, Radio, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import { useEffect, useState } from "react";
+import { LogOut } from "lucide-react";
+import { LiveIcon, HistoryIcon, SettingsIcon } from "./NavigationIcons";
 import { api } from "./api";
 import { Dashboard } from "./pages/Dashboard";
 import { History } from "./pages/History";
-import { Focus } from "./pages/Focus";
 import { Login } from "./pages/Login";
-import { Privacy } from "./pages/Privacy";
-import { Recordings } from "./pages/Recordings";
 import { Room } from "./pages/Room";
 import type { Role } from "./types";
 import { useI18n } from "./i18n";
 
 const nav = [
-  { path: "/room", label: "字幕房", icon: AudioLines }, { path: "/focus", label: "大字模式", icon: Expand },
-  { path: "/dashboard", label: "控制台", icon: Activity }, { path: "/recordings", label: "錄音軌", icon: SlidersHorizontal },
-  { path: "/history", label: "歷史", icon: Archive }, { path: "/privacy", label: "私隱", icon: ShieldCheck }
-] as const;
+  { path: "/room", label: "Live", icon: LiveIcon },
+  { path: "/history", label: "History", icon: HistoryIcon },
+  { path: "/dashboard", label: "Settings", icon: SettingsIcon },
+];
 
 export default function App() {
   const { t } = useI18n();
   const [role, setRole] = useState<Role | null>(null);
   const [checking, setChecking] = useState(true);
-  const [path, setPath] = useState(location.pathname === "/" ? "/room" : location.pathname);
+  const [route, setRoute] = useState(location.pathname + location.search);
+  const path = route.split("?")[0];
 
   useEffect(() => {
     api<{ role: Role }>("/api/auth/me")
       .then((me) => setRole(me.role))
       .catch(() => setRole(null))
       .finally(() => setChecking(false));
-    const pop = () => setPath(location.pathname);
+    const pop = () => setRoute(location.pathname + location.search);
     addEventListener("popstate", pop);
     return () => removeEventListener("popstate", pop);
   }, []);
 
-  const page = useMemo(() => {
-    if (path === "/dashboard") return <Dashboard role={role!} />;
-    if (path === "/focus") return <Focus />;
-    if (path === "/history") return <History role={role!} />;
-    if (path === "/recordings") return <Recordings role={role!} />;
-    if (path === "/privacy") return <Privacy role={role!} />;
-    return <Room role={role!} />;
-  }, [path, role]);
+  const section =
+    path === "/recordings" || path === "/history"
+      ? "/history"
+      : path === "/dashboard" || path === "/privacy"
+        ? "/dashboard"
+        : "/room";
 
   function navigate(next: string) {
+    if (next === route) return;
     history.pushState({}, "", next);
-    setPath(next);
+    setRoute(next);
   }
 
-  if (checking) return <div className="boot-screen"><Radio /> {t("正在接通 Parrot…")}</div>;
+  if (checking)
+    return (
+      <div className="boot-screen">
+        <img className="brand-mark" src="/parrot.svg" alt="" /> {t("正在接通 Parrot…")}
+      </div>
+    );
   if (!role) return <Login onLogin={setRole} />;
 
   return (
     <div className="app-shell">
       <aside className="rail">
         <button className="brand" onClick={() => navigate("/room")} aria-label={t("Parrot 主頁")}>
-          <span className="brand-mark"><Radio size={21} /></span>
-          <span><b>Parrot</b></span>
+          <img className="brand-mark" src="/parrot.svg" alt="" />
         </button>
         <nav>
           {nav.map(({ path: itemPath, label, icon: Icon }) => (
             <button
               key={itemPath}
-              className={path === itemPath ? "active" : ""}
+              aria-current={section === itemPath ? "page" : undefined}
+              title={label}
+              className={section === itemPath ? "active" : ""}
               onClick={() => navigate(itemPath)}
             >
-              <Icon size={19} /><span>{t(label)}</span>
+              <Icon />
+              <span>{label}</span>
             </button>
           ))}
         </nav>
         <div className="rail-foot">
-          <span className="local-badge"><i /> {t("本機運作")}</span>
           <button
+            aria-label={t("登出")}
+            title={t("登出")}
             onClick={() => api("/api/auth/logout", { method: "POST" }).then(() => setRole(null))}
           >
-            <LogOut size={17} /> {t("登出")}
+            <LogOut size={19} />
           </button>
         </div>
       </aside>
-      <main>{page}</main>
+      <main>
+        {section === "/dashboard" ? (
+          <Dashboard role={role} key={path} />
+        ) : section === "/history" ? (
+          <History role={role} key={route} />
+        ) : (
+          <Room role={role} focus={path === "/focus"} navigate={navigate} />
+        )}
+      </main>
     </div>
   );
 }

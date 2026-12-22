@@ -51,13 +51,13 @@ function segment(translations: Translation[]): Segment {
 }
 
 describe("live transcript display", () => {
-  it("keeps confirmed words stable when a later Whisper revision changes them", async () => {
+  it("accepts the final transcript even when it corrects previously stable words", async () => {
     const view = render(<WordStream text="hello wor" provisional />);
     view.rerender(<WordStream text="hello world" provisional />);
     await waitFor(() => expect(screen.getByText("hello")).toHaveClass("committed"));
 
     view.rerender(<WordStream text="halo world" provisional={false} />);
-    await waitFor(() => expect(view.container.textContent).toBe("hello world"));
+    await waitFor(() => expect(view.container.textContent).toBe("halo world"));
   });
 
   it("keeps the previous completed translation visible during a new revision", () => {

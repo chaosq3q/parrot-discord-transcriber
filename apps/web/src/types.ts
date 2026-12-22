@@ -88,7 +88,17 @@ export interface Preferences {
   show_mandarin_pinyin: boolean;
 }
 
+export interface RecordingStatus {
+  backup_bytes: number;
+  backup_count: number;
+  backup_failed: boolean;
+  clip_failed: boolean;
+  last_write_seconds: number | null;
+}
+
 export interface DashboardData {
+  recording_status?: RecordingStatus | null;
+  voice_receive?: { connected: boolean; listening: boolean };
   uptime_seconds: number;
   cpu_percent: number;
   ram_percent: number;
@@ -107,10 +117,18 @@ export interface DashboardData {
   whisper_model: string;
   whisper_enabled: boolean;
   whisper_ready: boolean;
+  transcription_provider: "whisper" | "openai" | "personal-qwen";
+  transcription_model: string;
+  transcription_enabled: boolean;
+  transcription_ready: boolean;
+  transcription_mode: "realtime" | "phrase" | "local";
+  transcription_status: "ready" | "connecting" | "streaming" | "error" | "not_ready";
+  transcription_error: string | null;
   lm_studio_model: string;
-  translation_provider: "azure" | "google" | "lm_studio";
+  translation_provider: "azure" | "google" | "lm_studio" | "openai";
   translation_provider_label: string;
   translation_ready: boolean;
+  translation_model: string;
   translation_workers: number;
   transcription_queue: number;
   translation_queue: number;
@@ -181,6 +199,10 @@ export interface DiscordConfig {
 export type WhisperModelId = "large-v3" | "turbo" | "cantonese-turbo-local";
 
 export interface ModelConfig {
+  transcription_provider: "whisper" | "openai" | "personal-qwen";
+  openai_transcription_model: "gpt-live-transcribe" | "gpt-transcribe";
+  openai_realtime_delay: "minimal" | "low" | "medium" | "high" | "xhigh";
+  openai_transcription_models: Array<{ value: "gpt-live-transcribe" | "gpt-transcribe"; label: string }>;
   whisper_model: WhisperModelId;
   whisper_enabled: boolean;
   whisper_models: Array<{
@@ -194,9 +216,9 @@ export interface ModelConfig {
     upstream_url: string;
     error_code: string | null;
   }>;
-  translation_provider: "azure" | "google" | "lm_studio";
+  translation_provider: "azure" | "google" | "lm_studio" | "openai";
   translation_providers: Array<{
-    value: "azure" | "google" | "lm_studio";
+    value: "azure" | "google" | "lm_studio" | "openai";
     label: string;
     configured: boolean;
     status: "ready" | "configured" | "missing_key" | "missing_configuration" | "unknown" | "unavailable" | "model_missing" | "not_selected";
@@ -204,6 +226,23 @@ export interface ModelConfig {
   azure_key_configured: boolean;
   azure_translator_region: string;
   google_key_configured: boolean;
+  openai_key_configured: boolean;
+  openai_model: string;
+  openai_translation_model: string;
   lm_studio_url: string;
   lm_studio_model: string;
+}
+
+export interface OpenAIConfig {
+  configured: boolean;
+  model: string;
+}
+
+export interface SessionAIResult {
+  action: "summary" | "action_items";
+  language: string;
+  text: string;
+  model: string;
+  segment_count: number;
+  generated_at: string;
 }

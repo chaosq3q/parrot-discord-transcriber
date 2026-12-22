@@ -1,37 +1,41 @@
+<img src="apps/web/public/parrot.svg" width="72" height="72" alt="Parrot">
+
 # Parrot（鸚鵡）— Discord Live Captions & Recorder
 
 > Turn a Discord voice channel into live captions, translations, searchable history,
 > and replayable speaker tracks — directly on your Windows PC.
 >
 > 將 Discord 語音頻道即時變成字幕、翻譯、可搜尋記錄及可重播的獨立聲軌，
-> 全部在你的 Windows 電腦本機處理。
+> 在 Windows 電腦運行，可選本機或雲端模型。
 
 [English](#english) · [繁體中文](#繁體中文)
 
 **Discord voice channel → speaker-aware captions → translation → recording & export**
 
 Parrot is a self-hosted web app for Discord voice conversations. Connect your own Discord
-bot, choose a server and voice channel in the dashboard, and Parrot shows each speaker's
+bot, choose a server and voice channel in **Live**, and Parrot shows each speaker's
 Discord username, avatar, speaking status, captions, and recording on a separate track.
-Everything is controlled from the browser; no slash commands are required.
+All controls are in the browser. No slash commands are required.
 
-用戶只需連接自己的 Discord Bot，再從控制台選擇伺服器及語音頻道。Parrot 會按
+用戶只需連接自己的 Discord Bot，再從 **Live** 選擇伺服器及語音頻道。Parrot 會按
 Discord 用戶分開顯示名稱、頭像、說話狀態、即時字幕及錄音聲軌。所有操作都在
 瀏覽器完成，毋須使用 Discord 指令。
 
 ### Why Parrot?
 
 - **Made for Discord:** preserves each speaker's Discord identity instead of mixing everyone together.
-- **Fast live reading:** near-real-time Whisper captions in a WhatsApp-style room and a six-person 16:9 focus view.
-- **Your choice of translation:** Azure Translator, Google Cloud Translation, or a local LM Studio model.
+- **Choose your transcriber:** OpenAI `gpt-live-transcribe` realtime streaming, `gpt-transcribe` phrase-based captions, or local Whisper, in a WhatsApp-style room and a six-person focus view.
+- **Your choice of translation:** OpenAI, Azure Translator, Google Cloud Translation, or a local LM Studio model.
+- **Conversation tools:** generate summaries and action items from saved captions using your own OpenAI API key.
 - **Useful after the call:** replay individual segments or tracks and export TXT, SRT, CSV, or JSON transcripts.
 - **Local-first privacy:** transcripts stay in local SQLite; audio is saved only when recording is switched on.
 
 ### 快速了解
 
 - **專為 Discord 而設：** 每位說話者保留自己的 Discord 名稱、頭像及獨立聲軌。
-- **即時易讀：** WhatsApp 風格字幕房及最多六人的 16:9 大字模式。
-- **翻譯方式自由選擇：** 支援 Azure、Google Cloud，亦可使用本機 LM Studio。
+- **轉錄選擇：** OpenAI `gpt-live-transcribe` 即時串流、`gpt-transcribe` 逐段轉錄或本機 Whisper，配合字幕房及大字模式。
+- **翻譯方式自由選擇：** 支援 OpenAI、Azure、Google Cloud，亦可使用本機 LM Studio。
+- **對話整理：** 接入自己的 OpenAI API Key，從字幕產生對話摘要及待辦事項。
 - **對話後仍然有用：** 可重播片段或聲軌，並匯出 TXT、SRT、CSV 或 JSON。
 - **私隱優先：** 字幕保存在本機 SQLite；只有主動開啟錄音時才會保存音訊。
 
@@ -48,17 +52,18 @@ No real Discord account or private conversation is included in this repository.
 
 ### Live caption room
 
-Follow each Discord speaker in a WhatsApp-style room with live transcription, translation,
-speaker status, and replayable audio segments.
+Read captions by speaker, switch languages and replay individual clips. The status under
+the channel name shows the size of the WAV files and the number of caption clips.
+Click it to check the most recent audio write.
 
 ![Parrot live caption room](docs/screenshots/caption-room.jpg)
 
-### Control dashboard
+### Settings and health
 
-Connect your bot, choose a voice channel, select Whisper and translation providers, and
-monitor the active session from one screen.
+Connect your bot in **Settings → Discord** and select transcription and translation
+providers in **Models**. Open **Health** to check system usage and queues.
 
-![Parrot control dashboard](docs/screenshots/dashboard.jpg)
+![Parrot system health](docs/screenshots/dashboard.jpg)
 
 ### Six-speaker focus view
 
@@ -68,7 +73,8 @@ Display up to six active speakers in a 16:9 layout designed for a dedicated moni
 
 ### Multitrack recording studio
 
-Preview individual speaker tracks, move through the recording timeline, and export the session.
+Open **History → Tracks** to replay clips. Administrators can download the original
+per-speaker WAV backups after a session ends, even when no captions were generated.
 
 ![Parrot multitrack recording studio](docs/screenshots/recording-studio.jpg)
 
@@ -80,13 +86,65 @@ Review active and completed sessions, replay recordings, and export TXT, SRT, CS
 
 ## English
 
+### Quick Qwen3-ASR experiment
+
+For a standalone command-line microphone subtitle and speed test for
+`Qwen/Qwen3-ASR-0.6B` and `Qwen/Qwen3-ASR-1.7B`, see
+[`scripts/qwen_asr_cli.py`](scripts/qwen_asr_cli.py). It is intentionally kept separate
+from Parrot's existing Whisper runtime.
+
+#### Qwen3-ASR prototype plan
+
+Qwen3-ASR supports Cantonese, including Hong Kong Cantonese, plus English and Mandarin.
+The prototype has two modes: the default Transformers `chunk` mode refreshes rolling
+captions from the microphone, while `vllm` uses Qwen's official streaming state API.
+Qwen currently documents true streaming as vLLM-only.
+
+Qwen recommends Python 3.12, and its package supports Python 3.9+. This machine has Python
+3.11 available, so use a separate Python 3.11 environment here to avoid changing Parrot's
+existing environment:
+
+```powershell
+py -3.11 -m venv .venv-qwen
+& .\.venv-qwen\Scripts\python.exe -m pip install -U pip
+& .\.venv-qwen\Scripts\python.exe -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cu128
+& .\.venv-qwen\Scripts\python.exe -m pip install -U qwen-asr sounddevice soundfile opencc-python-reimplemented
+```
+
+The GPU setup above is the tested path on the current Windows RTX 4070 machine
+(`torch 2.10.0+cu128`). The optional `qwen-asr[vllm]` backend is only needed for
+Qwen's official true-streaming API; on Windows it may require a compatible vLLM wheel
+or a Linux/Docker environment, while the default GPU Transformers chunk mode works
+without it.
+
+Try live captions with either model:
+
+```powershell
+& .\.venv-qwen\Scripts\python.exe scripts\qwen_asr_cli.py live --model 0.6B --language Cantonese --traditional
+& .\.venv-qwen\Scripts\python.exe scripts\qwen_asr_cli.py live --model 1.7B --language Cantonese --traditional
+```
+
+Compare warm inference speed on the same WAV recording:
+
+```powershell
+& .\.venv-qwen\Scripts\python.exe scripts\qwen_asr_cli.py benchmark `
+  --audio data\qwen-test.wav --models 0.6B 1.7B --language Cantonese --runs 3
+```
+
+The benchmark reports model load time, average latency, real-time factor (below `1.0`
+means faster than real time), detected language, and a sample transcript. Start with
+the 0.6B model, then use the identical audio and settings for the 1.7B comparison.
+Tune `--rms-threshold` if the microphone is too quiet/noisy. If rolling chunks feel too
+slow, install `qwen-asr[vllm]` on a supported NVIDIA/CUDA setup and add `--backend vllm`.
+
 ### What is included
 
 - Web-based bot token setup, guild/channel selection, start, stop, and reconnect controls.
 - Per-user Discord PCM, avatar, username, speaking state, transcription state, and track.
-- Rolling Whisper captions with provisional updates and final message revisions.
+- Rolling Whisper captions with provisional updates, or OpenAI cloud transcription without local model weights.
 - Language memory for Cantonese, Mandarin, and English, stored by Discord user ID.
-- Three translation backends: Azure Translator, Google Cloud Translation, or local LM Studio.
+- Four translation backends: OpenAI, Azure Translator, Google Cloud Translation, or local LM Studio.
+- Administrator-only OpenAI connection settings, session summaries, and action-item extraction.
 - Translation only after a final utterance, visible-window prioritisation, cache, and retry.
 - Chat room, six-speaker 16:9 focus mode, dashboard, history, privacy, and recording studio.
 - Optional segmented recordings, per-track preview/download, complete mixed WAV download.
@@ -102,8 +160,8 @@ Review active and completed sessions, replay recordings, and export TXT, SRT, CS
 | Browser | Current Chrome, Edge, Firefox, or Safari on the same trusted LAN |
 | Discord | One active guild/voice channel per Parrot instance |
 | Participants | Designed for 5–10 channel members and 1–3 simultaneous speakers |
-| Transcription | faster-whisper Large v3, Large v3 Turbo, or Cantonese Turbo 16 |
-| Translation | Azure Translator, Google Cloud Translation, or LM Studio OpenAI-compatible API |
+| Transcription | OpenAI `gpt-live-transcribe` / `gpt-transcribe`, or local faster-whisper Large v3, Large v3 Turbo, or Cantonese Turbo 16 |
+| Translation | OpenAI Responses API, Azure Translator, Google Cloud Translation, or LM Studio OpenAI-compatible API |
 | Storage | Local SQLite; audio is saved only when recording is explicitly enabled |
 | Authentication | Shared viewer code plus a separate administrator password |
 | Deployment | Local/LAN only; one backend writer process |
@@ -126,8 +184,8 @@ Recommended for Whisper:
   share the GPU.
 - At least 16 GB system RAM and 10 GB free disk space.
 
-The current transcriber is configured for CUDA. CPU-only transcription is not an advertised
-release target yet. Azure or Google translation is recommended on lower-VRAM systems.
+Local Whisper is configured for CUDA. OpenAI transcription does not load Whisper or require
+a local GPU; it requires an OpenAI API key, network access, and available API balance.
 
 ### 1. Install
 
@@ -182,7 +240,7 @@ can be received and self-mute on because it does not transmit audio.
 ```
 
 The browser opens at [http://127.0.0.1:8765](http://127.0.0.1:8765). Sign in as administrator,
-open **Dashboard**, paste the Discord bot token, and connect. The token is sent only to the
+open **Settings → Discord**, paste the Discord bot token, and connect. The token is sent only to the
 local backend, saved in `.env`, and never returned to the browser.
 
 Stop safely with:
@@ -191,13 +249,13 @@ Stop safely with:
 .\scripts\stop.bat
 ```
 
-Stopping from the dashboard finishes the final segment and leaves the Discord voice channel.
+Choosing **End** in Live finishes the final segment and leaves the Discord voice channel.
 The script also removes temporary audio. It does not stop LM Studio unless you started and
 manage LM Studio separately.
 
 ### 5. Install and enable a Whisper model
 
-The Dashboard contains a model installation centre. Every model shows one of:
+**Settings → Models** shows the installation status for each model. Possible states are
 **Not installed**, **Downloading**, **Installed**, or **Failed**.
 
 1. Stop any active Discord session.
@@ -205,7 +263,7 @@ The Dashboard contains a model installation centre. Every model shows one of:
 3. Wait for **Installed**.
 4. Select the model, enable Whisper, then click **Verify and save**.
 
-| Dashboard model | Upstream model | Suggested use |
+| Whisper model | Upstream model | Suggested use |
 |---|---|---|
 | Whisper Large v3 | `Systran/faster-whisper-large-v3` | Highest-fidelity baseline |
 | Whisper Large v3 Turbo | `mobiuslabsgmbh/faster-whisper-large-v3-turbo` | Lower latency |
@@ -228,18 +286,64 @@ cache root containing `refs/main` and `snapshots/<revision>`.
 ### 6. Choose one translation provider
 
 Translation is optional. Original Whisper text continues even when translation is unavailable.
-The Dashboard displays an explicit setup warning when the selected provider is incomplete.
+The Models tab displays an explicit setup warning when the selected provider is incomplete.
+
+#### OpenAI
+
+1. In **Settings → OpenAI**, enter your project API key, and choose a
+   model for summaries and action items (default `gpt-4.1-mini`). Click **Verify and save OpenAI**. Verification
+   makes a small billed test request; a failed test keeps your previous settings.
+2. To replace local Whisper, stop any active session, choose **OpenAI · cloud** under
+   **Transcription provider**, then select a **Transcription model** and save:
+   - `gpt-live-transcribe`: one persistent Realtime WebSocket per speaker. PCM streams
+     after the local speech threshold (250 ms by default); incremental captions appear
+     while speech continues. The configured end-of-speech silence (10 seconds by default)
+     commits the utterance. Short pauses keep updating the same caption. Continuous speech
+     has a separate 120-second limit, configured by `PARROT_REALTIME_MAX_SEGMENT_MS`.
+     Each turn includes the speaker's language hint and previous text as context.
+   - `gpt-transcribe`: phrase-based upload after about one second of silence or eight
+     seconds of audio. Text waits for the file request to finish.
+
+   The realtime **Streaming delay** selector supports `minimal`, `low`, `medium`,
+   `high`, and `xhigh`. `low` is the default. Earlier captions provide less context;
+   benchmark latency and accuracy with your actual audio. No Whisper model is loaded
+   or downloaded in either OpenAI mode. Audio is sent to OpenAI even when recording
+   is disabled. The first audio request checks transcription access; key verification
+   tests text access. A failed realtime connection is shown explicitly; it never
+   silently switches back to phrase-based upload. Stop and restart captions to reconnect.
+
+   Open **Health** in Live or Settings to check the transcription and translation models. Translation waits for final captions. Realtime usage
+   is recorded per completed audio turn, rather than per individual PCM packet.
+3. For live translation, select **OpenAI** in **Live translation provider**, choose a
+   translation model, and click **Verify and save settings**. The default is `gpt-6-luna`
+   with reasoning disabled. Only final caption text, language, and glossary/context
+   are sent by the translation step. Transcription is configured independently.
+4. For a summary or action items, open **History**, select a session and choose **AI tools**. Choose the
+   output language and click **Generate summary** or **Extract action items**. These
+   actions work independently of the selected live translation provider.
+
+The assistant uses every final caption in the session, including older captions and
+manual corrections, up to 120,000 characters including speaker names and timestamps.
+It never silently truncates a session. The transcript is sent to OpenAI only on demand
+for these tools; API requests use `store: false`. Results are AI-generated and should
+be checked. Use **Copy** or **Download TXT** to keep them; results are not automatically
+saved and disappear when the session panel is closed.
+
+Keys are saved only in the backend's local `.env`, never returned by configuration
+endpoints or saved in browser storage. Blank key input keeps the existing key;
+**Remove key** clears it. API calls and reported token usage appear in the API usage
+ledger. OpenAI billing, access, and data-retention policies still apply.
 
 #### Azure Translator
 
-Create a Microsoft Translator resource, then enter its API key and resource region in the
-Dashboard. Parrot verifies the credentials before saving. Only final transcript text is
+Create a Microsoft Translator resource, then enter its API key and resource region in
+**Settings → Models**. Parrot verifies the credentials before saving. Only final transcript text is
 sent to Azure when translation is enabled.
 
 #### Google Cloud Translation
 
 Enable Cloud Translation in a Google Cloud project and create an API key with appropriate
-restrictions. Enter it in the Dashboard and verify. Billing, quotas, and free allowances are
+restrictions. Enter it in **Settings → Models** and verify. Billing, quotas, and free allowances are
 controlled by Google and can change; check the provider console before use.
 
 #### LM Studio
@@ -247,7 +351,7 @@ controlled by Google and can change; check the provider console before use.
 1. Install LM Studio and download a small instruction model such as Qwen.
 2. Load the model.
 3. Start the Local Server, normally at `http://127.0.0.1:1234`.
-4. Copy the exact loaded model ID into the Dashboard.
+4. Copy the exact loaded model ID into **Settings → Models**.
 5. Click **Verify and save**.
 
 Parrot calls the OpenAI-compatible `/v1/models` and `/v1/chat/completions` endpoints. LM
@@ -258,16 +362,18 @@ prompts, or the frontend bundle.
 
 ### 7. Use the application
 
-1. In Dashboard choose a server and accessible voice channel.
-2. Optionally enable segmented recording.
-3. Click **Join and start**.
-4. Open **Captions** for the chat view or **Focus** for up to six large speaker panels.
-5. Each viewer can independently choose target language, original/translation visibility,
-   pinyin display, speaker filtering, and auto-scroll.
-6. Stop and save to History, or stop and delete the entire session.
+1. Open **Live** and choose a server and voice channel.
+2. Select **Record audio** if you want to keep the audio. Recording is off by default.
+3. Click **Join and start**. If recording is on, check that the WAV size grows as people speak.
+   **Waiting for audio** means no new audio has been confirmed. After 15 seconds without
+   another write, the indicator turns amber. This can also happen during silence.
+4. Switch between **Conversation** and **Focus**. Use **Display settings** for original
+   captions, translations, timestamps, pinyin, font size and auto-scroll.
+5. Click **End** to check the counts. Choose **End and save to History** to retain
+   captions and audio. The final result lists verified files and flags missing audio.
+   **End and discard** deletes the entire session, including its WAV backups.
 
-Short sounds below one second are discarded. Translation starts only for a final message, not
-for every provisional word. The room virtualises older messages to avoid unbounded rendering.
+Translation starts once a caption is final and meets the minimum duration.
 
 ### Pages
 
@@ -285,6 +391,9 @@ for every provisional word. The room virtualises older messages to avoid unbound
 - Database: `data/database/parrot.db`
 - Rotating logs: `data/logs/`
 - Saved recordings: `data/recordings/`
+- When recording is on, received Discord audio is also saved directly to
+  `data/recordings/<session-id>/backup/discord-<user-id>.wav` before transcription.
+  Each WAV contains one speaker's received audio. Gaps without packets are omitted.
 - Temporary inference audio: `data/temporary_audio/`
 - Speaker language counts: `data/speaker_languages.json`
 - Default stopped-session retention: 30 days.
@@ -298,7 +407,7 @@ Exports are available to administrators:
 - CSV: table-oriented transcript.
 - SRT: subtitle timeline.
 - TXT: complete transcript using local clock time or recording-duration time.
-- WAV: complete mixed recording.
+- WAV files include a mix of the saved caption clips and separate per-speaker backups. The mix excludes audio without caption clips.
 - Speaker track: one participant's saved track.
 
 ### Important `.env` settings
@@ -306,9 +415,15 @@ Exports are available to administrators:
 | Variable | Default | Meaning |
 |---|---|---|
 | `PARROT_WHISPER_MODEL` | `large-v3` | Selected model ID |
-| `PARROT_ENABLE_WHISPER` | `false` | Can also be enabled safely from Dashboard |
+| `PARROT_ENABLE_WHISPER` | `false` | Can also be enabled safely from Settings |
 | `PARROT_WHISPER_COMPUTE_TYPE` | `int8_float16` | faster-whisper CUDA compute type |
-| `PARROT_TRANSLATION_PROVIDER` | `lm_studio` | `azure`, `google`, or `lm_studio` |
+| `PARROT_TRANSLATION_PROVIDER` | `lm_studio` | `openai`, `azure`, `google`, or `lm_studio` |
+| `PARROT_OPENAI_API_KEY` | empty | OpenAI project API key; configure from Settings |
+| `PARROT_OPENAI_MODEL` | `gpt-4.1-mini` | Responses API model for summaries and action items |
+| `PARROT_OPENAI_TRANSLATION_MODEL` | `gpt-6-luna` | Responses API model for live translation. GPT-6 Luna runs with reasoning disabled. |
+| `PARROT_TRANSCRIPTION_PROVIDER` | `whisper` | `whisper` for local inference or `openai` for cloud speech to text |
+| `PARROT_OPENAI_TRANSCRIPTION_MODEL` | `gpt-live-transcribe` | `gpt-live-transcribe` for realtime, or `gpt-transcribe` for phrase uploads |
+| `PARROT_OPENAI_REALTIME_DELAY` | `low` | `minimal`, `low`, `medium`, `high`, or `xhigh`; trades caption delay for context |
 | `PARROT_TRANSLATION_CONCURRENCY` | `2` | Translation workers, limited to 1–4 |
 | `PARROT_MIN_SEGMENT_MS` | `1000` | Ignore shorter speech |
 | `PARROT_TRANSLATION_SILENCE_MS` | `3000` | Silence before a final translation checkpoint |
@@ -337,8 +452,8 @@ See `.env.example` for the complete list.
 
 **Whisper is installed but captions do not start**
 
-- Enable Whisper in Dashboard and save.
-- Confirm an NVIDIA GPU/driver is visible in Dashboard or `reports/system-report.json`.
+- Enable Whisper in Settings → Models and save.
+- Confirm an NVIDIA GPU/driver is visible in Settings → Health or `reports/system-report.json`.
 - Inspect the backend log for CUDA library or out-of-memory errors.
 
 **Translation is queued or unavailable**
@@ -406,7 +521,7 @@ Discord voice
 ### 這是甚麼？
 
 Parrot 會用你自己的 Discord Bot 加入語音頻道，按 Discord 使用者分開收音，
-以 Whisper 產生近即時字幕，再按需要使用 Azure、Google 或本機 LM Studio 翻譯。
+以本機 Whisper 或 OpenAI 語音 API 產生字幕，再按需要使用 OpenAI、Azure、Google 或本機 LM Studio 翻譯。
 所有控制都在 Web 完成，不需要 slash command。聊天室、16:9 大字模式、歷史、
 分軌錄音、重播、下載及匯出已整合在同一個程式。
 
@@ -425,18 +540,32 @@ Parrot 會用你自己的 Discord Bot 加入語音頻道，按 Discord 使用者
    View Channels、Connect，通知功能才需要 Send Messages、Embed Links。
 5. 執行 `.\scripts\start.bat`，以管理員密碼登入
    [http://127.0.0.1:8765](http://127.0.0.1:8765)。
-6. 在控制台貼上 Bot token。Token 只保存在本機 `.env`。
-7. 在「模型與翻譯服務」按 Download 安裝 Whisper；完成後選擇模型、開啟
+6. 在 **Settings → Discord** 貼上 Bot token。Token 只保存在本機 `.env`。
+7. 在 **Settings → Models** 按 Download 安裝 Whisper；完成後選擇模型、開啟
    Whisper，再按「驗證並保存」。
-8. 選擇 Azure、Google 或 LM Studio 其中一種翻譯方式。沒有翻譯服務亦可只用原文。
-9. 選擇 Bot 已加入的伺服器及語音頻道，按「加入並開始」。
-10. 完成後在控制台停止並保存，最後可執行 `.\scripts\stop.bat`。
+8. 選擇 OpenAI、Azure、Google 或 LM Studio 其中一種翻譯方式。沒有翻譯服務亦可只用原文。
+9. 在 **Live** 選擇伺服器及語音頻道。如需錄音，勾選 **Record audio** 後按 **Join and start**。有人說話時，留意頻道名稱下的 WAV 檔案大小有否增加。
+10. 按 **End** 檢查錄音及字幕數量，選擇 **End and save to History**。管理員可以在 **History → Tracks** 下載每位說話者的 WAV 備份。最後可執行 `.\scripts\stop.bat`。
 
 ### 模型及翻譯狀態
 
-控制台會列出三款 Whisper 模型的實際安裝狀態，並提供下載及上游模型來源連結。
+在 **Settings → OpenAI**，可輸入自己的 API Key、模型 ID 及驗證保存。
+Key 只保存在本機後端 `.env`；留空沿用，亦可移除。驗證會發出一個小型計費請求。
+如要取代 Whisper，停止 session 後，將 **Transcription provider** 改為 **OpenAI · cloud**
+並選擇轉錄模型保存。`gpt-live-transcribe` 會按說話者獨立建立 Realtime WebSocket，
+持續傳送音訊並顯示增量字幕；停頓約 0.6 秒後確認整句，再交畀翻譯。
+可選 `minimal` 至 `xhigh` 延遲，預設 `low`。`gpt-transcribe` 則保留原有一秒停頓／
+八秒一段的上傳模式。在 **Health** 可查看實際轉錄及翻譯模型。
+不載入 Whisper；即使錄音保存已關閉，音訊仍會傳送到 OpenAI 並計費。要比較粵語、中英夾雜的效果，
+請使用同一段對話測試，不能只憑模型名稱斷定哪個更準。
+歷史記錄展開後可選擇粵語／繁體中文／英文／日文，按掣產生整段對話的摘要或待辦事項，
+包括較早字幕及手動修正。這些工具與即時翻譯 provider 獨立運作；只有按掣時才會將
+該 session 的完整 final 字幕（連說話者及時間）送到 OpenAI。上限為 120,000 字元，
+超出時會提示而不會默默截斷。結果不會自動保存，關閉面板前請複製或下載 TXT。
+
+**Settings → Models** 會列出三款 Whisper 模型的實際安裝狀態，並提供下載及上游模型來源連結。
 下載失敗可以重試；進行 Discord session 時會禁止下載或切換，避免破壞即時轉錄。
-Whisper 開關亦可直接在控制台保存，不需要手動修改環境變數再重啟。
+Whisper 開關亦可直接在 **Settings → Models** 保存，不需要手動修改環境變數再重啟。
 
 翻譯供應商未完成設定時，介面會明確顯示欠缺 API key、LM Studio server 未開、
 或指定模型未載入。所有 provider 保存前都會做連線驗證。雲端翻譯只會收到已完成、
@@ -461,3 +590,17 @@ faster-whisper, LM Studio, cloud translation services, and downloadable model we
 third-party products with their own terms and licences. Discord is a trademark of Discord
 Inc.; Parrot is an independent open-source project and is not affiliated with or endorsed
 by Discord Inc.
+
+### Personal Qwen on Windows
+
+Select Personal Qwen in Settings → Models before joining. Set PARROT_TRANSCRIPTION_PROVIDER=personal-qwen,
+PARROT_QWEN_PYTHON to the Python executable of the personal STT environment (torch 2.7.0+cu128,
+transformers 4.57.6, qwen-asr 0.0.6) and PARROT_QWEN_MODEL_PATH to the full local checkpoint.
+The persistent scripts/rstt_qwen_sidecar.py worker runs BF16 plus scripts/personal_graph.py
+on CUDA device 0. Weights remain outside this repository. No audio fallback to cloud ASR.
+
+This uses Parrot's existing per-speaker rolling provisional snapshots, then the complete
+segment on silence, maximum duration or flush. It is not vLLM stateful streaming.
+Language hints take priority over PARROT_DEFAULT_SOURCE_LANGUAGE (yue for Cantonese).
+Translation remains independently configured and may send final text to a cloud provider.
+Stop the active session before switching back to Whisper or OpenAI.

@@ -13,6 +13,8 @@ from typing import Awaitable, Callable
 
 from ..config import Settings
 from .audio import AudioSegment
+from .api_usage import ApiUsageTracker
+from .openai_client import OpenAIClient, OpenAIError
 from .model_manager import (
     LOCAL_CANTONESE_MODEL_ID,
     installed_model_path,
@@ -65,6 +67,7 @@ class TranscriptionJob:
     language_hint: str | None = field(compare=False, default=None)
     previous_text: str | None = field(compare=False, default=None)
     attempts: int = field(compare=False, default=0)
+    session_id: str | None = field(compare=False, default=None)
 
 
 @dataclass
@@ -259,6 +262,46 @@ class WhisperTranscriber:
         )
 
 
+class OpenAITranscriber:
+    def __init__(self, settings: Settings, usage_tracker: ApiUsageTracker | None = None) -> None:
+        self.settings = settings
+        self.usage_tracker = usage_tracker
+
+    def load(self) -> None:
+        if not self.settings.openai_api_key:
+            raise OpenAIError("Configure your OpenAI API key in Dashboard first")
+
+    def unload(self) -> None:
+        pass
+
+    async def transcribe(self, job: TranscriptionJob) -> TranscriptionResult:
+        started = time.perf_counter()
+        prompt = "香港粵語、普通話及英文對話。忠實轉錄，中文使用繁體字，保留英文，毋須翻譯。"
+        if job.previous_text:
+            prompt += f"\n上一段內容只供語境參考，唔好重複：{job.previous_text[-300:]}"
+        result = await OpenAIClient(self.settings, usage_tracker=self.usage_tracker).transcribe_audio(
+            WhisperTranscriber._wav_bytes(job.audio.pcm_16khz_mono),
+            prompt=prompt, session_id=job.session_id,
+        )
+        language = result.languages[0].code.lower() if result.languages else None
+        language = {"cmn": "zh", "eng": "en"}.get(language, language)
+        if language and language.startswith("zh"):
+            language = "yue" if language == "zh-hk" else "zh"
+        return TranscriptionResult(
+            job, result.text.strip(), language, None,
+            (time.perf_counter() - started) * 1000,
+        )
+
+
+def make_transcriber(settings: Settings, usage_tracker: ApiUsageTracker | None = None):
+    if settings.transcription_provider == "openai":
+        return OpenAITranscriber(settings, usage_tracker)
+    if settings.transcription_provider == "personal-qwen":
+        from .personal_qwen import PersonalQwen
+        return PersonalQwen(settings)
+    return WhisperTranscriber(settings)
+
+
 class TranscriptionQueue:
     def __init__(
         self,
@@ -266,12 +309,13 @@ class TranscriptionQueue:
         on_result: Callable[[TranscriptionResult], Awaitable[None]],
         maxsize: int = 100,
         on_error: Callable[[TranscriptionJob, Exception], Awaitable[None]] | None = None,
+        usage_tracker: ApiUsageTracker | None = None,
     ) -> None:
         self.settings = settings
         self.on_result = on_result
         self.on_error = on_error
         self.queue: asyncio.PriorityQueue[TranscriptionJob] = asyncio.PriorityQueue(maxsize=maxsize)
-        self.transcriber = WhisperTranscriber(settings)
+        self.transcriber = make_transcriber(settings, usage_tracker)
         self._task: asyncio.Task | None = None
         self.current_job: TranscriptionJob | None = None
         self._latest_provisional: dict[tuple[str, datetime], datetime] = {}
@@ -309,7 +353,11 @@ class TranscriptionQueue:
                     continue
                 self.current_job = job
                 try:
-                    result = await asyncio.to_thread(self.transcriber.transcribe, job)
+                    result = (
+                        await self.transcriber.transcribe(job)
+                        if isinstance(self.transcriber, OpenAITranscriber)
+                        else await asyncio.to_thread(self.transcriber.transcribe, job)
+                    )
                     await self.on_result(result)
                 except Exception as exc:
                     if not job.audio.provisional and job.attempts < 1:
@@ -323,7 +371,7 @@ class TranscriptionQueue:
 
     def start(self) -> None:
         if self._task is None:
-            self._task = asyncio.create_task(self.run(), name="whisper-worker")
+            self._task = asyncio.create_task(self.run(), name="transcription-worker")
 
     async def stop(self) -> None:
         task = self._task

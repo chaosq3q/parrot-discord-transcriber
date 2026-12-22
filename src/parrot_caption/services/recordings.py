@@ -211,6 +211,44 @@ class RecordingStore:
         if session_dir.exists():
             shutil.rmtree(session_dir)
 
+    def backup_files(self, session_id: str, *, verify: bool) -> tuple[dict[str, int], bool]:
+        """Read file sizes while recording. Check the final WAV frames once closed."""
+        sizes = {}
+        failed = False
+        directory = self._session_dir(session_id) / "backup"
+        for path in directory.glob("discord-*.wav"):
+            match = re.fullmatch(r"discord-([0-9]+)\.wav", path.name)
+            if not match or path.is_symlink():
+                continue
+            try:
+                size = path.stat().st_size
+                if verify:
+                    with wave.open(str(path), "rb") as track:
+                        frames = track.getnframes()
+                        if not frames:
+                            failed = True
+                            continue
+                        track.setpos(frames - 1)
+                        if len(track.readframes(1)) != track.getsampwidth() * track.getnchannels():
+                            failed = True
+                            continue
+                if size > 44:
+                    sizes[match[1]] = size
+            except (OSError, EOFError, wave.Error):
+                failed = True
+        return sizes, failed
+
+    def open_backup_track(self, session_id: str, discord_user_id: str) -> wave.Wave_write:
+        if not re.fullmatch(r"[0-9]+", discord_user_id):
+            raise ValueError("Invalid Discord user id")
+        directory = self._session_dir(session_id) / "backup"
+        directory.mkdir(parents=True, exist_ok=True)
+        track = wave.open(str(directory / f"discord-{discord_user_id}.wav"), "wb")
+        track.setnchannels(2)
+        track.setsampwidth(2)
+        track.setframerate(48_000)
+        return track
+
     def _session_dir(self, session_id: str) -> Path:
         if not session_id or any(character not in "0123456789abcdef-" for character in session_id):
             raise ValueError("Invalid session id")

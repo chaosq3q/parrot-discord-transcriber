@@ -16,7 +16,6 @@ export function VoicePresenceBar({ members, live }: VoicePresenceBarProps) {
         <span>
           <b>{members.length}</b> {t("位成員")}
         </span>
-        <small>{t("即時")}</small>
       </div>
       <div className="presence-members">
         {members.map((member) => {
@@ -24,9 +23,7 @@ export function VoicePresenceBar({ members, live }: VoicePresenceBarProps) {
           return (
             <article
               key={member.id}
-              className={`${member.speaking ? "speaking" : ""} ${
-                transcribing ? "transcribing" : ""
-              }`}
+              className={`${member.speaking ? "speaking" : ""} ${transcribing ? "transcribing" : ""}`}
               title={`@${member.username}`}
             >
               <span className="presence-avatar">
@@ -52,20 +49,12 @@ export function VoicePresenceBar({ members, live }: VoicePresenceBarProps) {
                     <>
                       <VolumeX size={10} /> {t("已靜音")}
                     </>
-                  ) : (
-                    t("在線")
-                  )}
+                  ) : null}
                 </small>
               </span>
             </article>
           );
         })}
-        {!members.length && <p>{t("連接語音頻道後，成員會喺呢度即時出現。")}</p>}
-      </div>
-      <div className="presence-engine">
-        <span>LM Studio</span>
-        <b>{live?.translation_workers || 2}×</b>
-        <small>{live?.translation_queue || 0} {t("排隊")}</small>
       </div>
     </section>
   );

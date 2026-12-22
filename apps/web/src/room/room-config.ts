@@ -1,4 +1,4 @@
-import type { Segment, Translation } from "../types";
+import type { Preferences, Segment, Translation } from "../types";
 import type { TranslationKey } from "../i18n";
 
 export const ROOM_LANGUAGES = [
@@ -44,6 +44,21 @@ export function currentTranslation(
         translation.transcript_revision === segment.revision,
     )
     .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+}
+
+export function canTranslate(segment: Segment) {
+  return segment.status === "final" &&
+    Date.parse(segment.audio_ended_at) - Date.parse(segment.audio_started_at) >= 1_000;
+}
+
+export function translationText(preferences: Preferences, segment: Segment, translation?: Translation) {
+  if (!preferences.show_translation) return "";
+  if (translation?.status === "failed") return "Translation failed";
+  const text = translation?.translated_text;
+  if (preferences.show_original) return text && text !== (segment.corrected_text || segment.raw_text) ? text : "";
+  if (text) return text;
+  if (segment.status === "provisional") return "…";
+  return canTranslate(segment) ? "Translating…" : "Translation unavailable";
 }
 
 export function displayTranslation(

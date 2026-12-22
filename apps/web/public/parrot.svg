@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>Parrot</title>
+  <defs>
+    <linearGradient id="sky" x1="12" y1="2" x2="48" y2="62" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2378f2"/>
+      <stop offset="1" stop-color="#1344bd"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="18" fill="url(#sky)"/>
+  <path d="M14 31C14 18 21 10 33 10c8 0 14 5 16 13L39 40c-4 7-11 10-19 10l-7 6 1-11Z" fill="#22d5a3"/>
+  <path d="M20 27c0-9 6-15 15-15 6 0 12 4 14 11l-6 13c-2 5-6 8-11 9l-3-8c-2-5-5-8-9-10Z" fill="#fff"/>
+  <path d="M44 23c9 0 14 6 12 15-3-3-7-4-14-4l-3-4Z" fill="#ffbc43"/>
+  <path d="M42 34c1 3 0 6-3 9 6-1 10-4 11-8Z" fill="#ff8b36"/>
+  <circle cx="34" cy="23" r="4.5" fill="#122b57"/>
+  <circle cx="35.3" cy="21.6" r="1.35" fill="#fff"/>
+  <path d="M10 47c2-12 9-18 19-18h4c-1 11-9 18-23 18Z" fill="#0b9e9d"/>
+  <path d="M10 45c2-10 8-16 19-16h4c-5 8-12 13-23 16Z" fill="#6cf1c6"/>
+</svg>

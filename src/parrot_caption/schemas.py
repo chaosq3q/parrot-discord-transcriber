@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from .models import JobStatus, SegmentStatus, SessionStatus
 
@@ -200,14 +200,29 @@ class DiscordTokenUpdate(BaseModel):
 
 
 class ModelConfigUpdate(BaseModel):
+    transcription_provider: Literal["whisper", "openai", "personal-qwen"] = "whisper"
+    openai_transcription_model: Literal["gpt-live-transcribe", "gpt-transcribe"] = "gpt-transcribe"
+    openai_realtime_delay: Literal["minimal", "low", "medium", "high", "xhigh"] = "low"
     whisper_model: Literal["large-v3", "turbo", "cantonese-turbo-local"]
     whisper_enabled: bool = False
-    translation_provider: Literal["azure", "google", "lm_studio"]
+    translation_provider: Literal["azure", "google", "lm_studio", "openai"]
     azure_translator_key: str | None = Field(default=None, max_length=512)
     azure_translator_region: str = Field(default="eastasia", min_length=2, max_length=100)
     google_translate_api_key: str | None = Field(default=None, max_length=512)
+    openai_translation_model: str | None = Field(
+        default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$"
+    )
     lm_studio_url: str = Field(min_length=8, max_length=500)
     lm_studio_model: str = Field(min_length=1, max_length=200)
+
+
+class OpenAIConfigUpdate(BaseModel):
+    api_key: SecretStr | None = None
+    model: str = Field(default="gpt-4.1-mini", pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$")
+
+class SessionAIRequest(BaseModel):
+    action: Literal["summary", "action_items"]
+    language: Literal["zh-HK", "zh-TW", "en", "ja"] = "zh-HK"
 
 
 class WsEnvelope(BaseModel):

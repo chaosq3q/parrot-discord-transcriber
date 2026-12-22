@@ -24,6 +24,7 @@ class SpeakerBuffer:
     pcm: bytearray = field(default_factory=bytearray)
     last_provisional_ms: int = 0
     voiced_ms: int = 0
+    streamed_bytes: int = 0
 
 
 class PerUserSegmenter:
@@ -38,8 +39,10 @@ class PerUserSegmenter:
         max_segment_ms: int = 12_000,
         provisional_interval_ms: int = 1_500,
         rms_threshold: int = 350,
+        on_frame: Callable[[AudioSegment], None] | None = None,
     ) -> None:
         self.on_segment = on_segment
+        self.on_frame = on_frame
         self.min_segment_ms = min_segment_ms
         self.translation_silence_ms = translation_silence_ms
         self.end_silence_ms = end_silence_ms
@@ -78,6 +81,12 @@ class PerUserSegmenter:
             if voice:
                 state.voiced_ms += self.duration_ms(pcm)
                 state.last_voice_at = now
+            if self.on_frame and state.voiced_ms >= self.min_segment_ms:
+                self.on_frame(AudioSegment(
+                    discord_user_id, state.started_at, state.last_voice_at or now,
+                    bytes(state.pcm[state.streamed_bytes:]), provisional=True,
+                ))
+                state.streamed_bytes = len(state.pcm)
             self._emit_due(discord_user_id, state, now, voice=voice)
 
     def _emit_due(

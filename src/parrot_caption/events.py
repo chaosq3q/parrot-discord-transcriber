@@ -39,7 +39,9 @@ class EventBroker:
                 sequence=self._sequence,
                 payload=payload,
             )
-            self._history.append(envelope)
+            # A replayed recording status could make a disconnected recorder look healthy.
+            if event != "system.metrics":
+                self._history.append(envelope)
             clients = list(self._clients)
         body = envelope.model_dump(mode="json")
 

@@ -1,28 +1,14 @@
-import {
-  AlertTriangle,
-  CheckCheck,
-  Radio,
-  ScanLine,
-  Sparkles,
-} from "lucide-react";
-import type {
-  Preferences,
-  Segment,
-  Translation,
-  VoiceMember,
-} from "../types";
+import { AlertTriangle, Radio, ScanLine, Sparkles } from "lucide-react";
+import type { Preferences, Segment, Translation, VoiceMember } from "../types";
 import { AudioWave } from "./AudioWave";
-import {
-  languageName,
-  speakerColor,
-  type MessageActivity,
-} from "./room-config";
+import { languageName, speakerColor, translationText, type MessageActivity } from "./room-config";
 import { SegmentAudioPlayer } from "./SegmentAudioPlayer";
 import { MandarinPinyin } from "./MandarinPinyin";
 import { WordStream } from "./WordStream";
 import { useI18n } from "../i18n";
 
 interface TranscriptMessageProps {
+  pageText: string;
   segment: Segment;
   preferences: Preferences;
   liveMember?: VoiceMember;
@@ -58,46 +44,30 @@ function ActivityBadge({ activity }: { activity: MessageActivity }) {
 }
 
 function TranslationBlock({
+  text,
   segment,
   translation,
   targetLanguage,
   onRetry,
 }: {
+  text: string;
   segment: Segment;
   translation?: Translation;
   targetLanguage: string;
   onRetry: (translation: Translation) => void;
 }) {
   const { t } = useI18n();
-  const text =
-    translation?.translated_text ||
-    (translation?.status === "failed"
-      ? t("翻譯語言驗證失敗，稍後重試")
-      : translation?.status === "running"
-        ? t("翻譯緊…")
-        : translation?.status === "retry"
-          ? t("翻譯暫時失敗，自動重試中…")
-        : translation
-          ? t("翻譯排隊中…")
-          : segment.status === "final"
-            ? t("畫面可見，準備翻譯…")
-            : t("整段說話完成後翻譯"));
   const refreshing =
-    Boolean(translation?.translated_text) &&
-    translation?.transcript_revision !== segment.revision;
+    Boolean(translation?.translated_text) && translation?.transcript_revision !== segment.revision;
 
   return (
-    <div className="translation bubble-translation">
+    <div className="translation bubble-translation" title={languageName(targetLanguage, t)}>
       <Sparkles size={13} />
       <div>
-        <small>{languageName(targetLanguage, t)}</small>
         <p>{text}</p>
         {refreshing && <span className="translation-refreshing">{t("更新翻譯中")}</span>}
         {translation?.status === "failed" && (
-          <button
-            className="retry-translation"
-            onClick={() => onRetry(translation)}
-          >
+          <button className="retry-translation" onClick={() => onRetry(translation)}>
             {t("重新翻譯")}
           </button>
         )}
@@ -107,6 +77,7 @@ function TranslationBlock({
 }
 
 export function TranscriptMessage({
+  pageText,
   segment,
   preferences,
   liveMember,
@@ -115,10 +86,10 @@ export function TranscriptMessage({
   onRetryTranslation,
 }: TranscriptMessageProps) {
   const { t } = useI18n();
+  const translated = translationText(preferences, segment, translation);
   const color = speakerColor(segment.speaker_id);
   const active = activity !== "complete";
-  const activelyUpdating =
-    activity === "speaking" || activity === "transcribing";
+  const activelyUpdating = activity === "speaking" || activity === "transcribing";
   const speaking = activity === "speaking";
 
   return (
@@ -129,9 +100,7 @@ export function TranscriptMessage({
       data-segment-id={segment.id}
     >
       <div className={`avatar ${color} ${speaking ? "speaking" : ""}`}>
-        <span aria-hidden="true">
-          {segment.speaker.display_name.slice(0, 1).toUpperCase()}
-        </span>
+        <span aria-hidden="true">{segment.speaker.display_name.slice(0, 1).toUpperCase()}</span>
         {segment.speaker.avatar_url ? (
           <img
             src={segment.speaker.avatar_url}
@@ -146,17 +115,25 @@ export function TranscriptMessage({
 
       <div className="message-body chat-bubble">
         <div className="message-meta">
-          <span className="speaker-identity">
-            <strong className={`speaker-name ${color}`}>
-              {segment.speaker.display_name}
-            </strong>
-            <small>@{segment.speaker.username || segment.speaker.discord_user_id}</small>
+          <span className="speaker-identity" title={segment.speaker.username || undefined}>
+            <strong className={`speaker-name ${color}`}>{segment.speaker.display_name}</strong>
           </span>
+          {preferences.show_language_labels && segment.source_language && (
+            <small>{segment.source_language}</small>
+          )}
+          {preferences.show_timestamps && (
+            <time>
+              {new Date(segment.audio_started_at).toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </time>
+          )}
+          {segment.recording && <SegmentAudioPlayer compact recording={segment.recording} />}
           {active && <ActivityBadge activity={activity} />}
           {segment.confidence !== null && segment.confidence < 0.7 && (
             <span className="confidence-warning">
-              <AlertTriangle size={11} /> {t("低信心")} {" "}
-              {Math.round(segment.confidence * 100)}%
+              <AlertTriangle size={11} /> {t("低信心")} {Math.round(segment.confidence * 100)}%
             </span>
           )}
         </div>
@@ -168,21 +145,17 @@ export function TranscriptMessage({
             } ${preferences.show_mandarin_pinyin ? "pinyin-enabled" : ""}`}
           >
             {preferences.show_mandarin_pinyin ? (
-              <MandarinPinyin
-                text={segment.corrected_text || segment.raw_text}
-              />
+              <MandarinPinyin text={pageText} />
             ) : (
-              <WordStream
-                text={segment.corrected_text || segment.raw_text}
-                provisional={segment.status === "provisional"}
-              />
+              <WordStream text={pageText} provisional={segment.status === "provisional"} />
             )}
             {activelyUpdating && <span className="live-caret" />}
           </p>
         )}
 
-        {preferences.show_translation && (
+        {translated && (
           <TranslationBlock
+            text={translated}
             segment={segment}
             translation={translation}
             targetLanguage={preferences.target_language}
@@ -190,11 +163,7 @@ export function TranscriptMessage({
           />
         )}
 
-        {segment.recording && (
-          <SegmentAudioPlayer recording={segment.recording} />
-        )}
-
-        {!!translation?.uncertain_terms.length && (
+        {preferences.show_translation && !!translation?.uncertain_terms.length && (
           <span className="uncertain">
             {t("不確定詞")}
             {translation.uncertain_terms.map((term) => (
@@ -202,33 +171,6 @@ export function TranscriptMessage({
             ))}
           </span>
         )}
-
-        <div className="bubble-foot">
-          <span>
-            {preferences.show_language_labels &&
-              (segment.source_language || t("偵測中"))}
-            {segment.revision > 1 && ` · ${t("已更新")}`}
-          </span>
-          {preferences.show_timestamps && (
-            <time>
-              {new Date(segment.audio_started_at).toLocaleTimeString([], {
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
-            </time>
-          )}
-          {segment.status === "final" ? (
-            <CheckCheck size={14} className="read-status" />
-          ) : (
-            <Radio
-              size={12}
-              className={`live-status ${
-                activity === "settling" ? "settling-status" : ""
-              }`}
-            />
-          )}
-        </div>
-
       </div>
     </article>
   );
